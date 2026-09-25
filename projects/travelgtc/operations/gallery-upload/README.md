@@ -54,3 +54,13 @@ static mirror и dist. После публикации проверить health
 Откат: восстановить backup root-relative files и dist, перезапустить travelgtc-api.service.
 Сохранить owner-uploads с пользовательскими оригиналами; не удалять их при откате кода.
 Git фиксирует исходники и отчёт; сами пользовательские ролики в Git не добавляются.
+
+## Итог публикации
+
+Опубликовано на GTC1. Source commit d290f56; installed commit b012048, одинаковое дерево.
+160 тестов PASS; 15 browser checks PASS; 8 live HTTP/hash checks PASS.
+API active; compiled runtime совпадает с проверенной сборкой. Первый smoke во время запуска
+API получил кратковременный 502; после готовности service все повторные проверки прошли.
+Пользовательские загрузки при проверке production не создавались. Изолированные тесты
+использовали копию существующего пилота; исходные медиа не изменены.
+GitHub push/protected-main merge не выполнялись; сайт опубликован, Owner review открыт.
