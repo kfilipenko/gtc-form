@@ -54,14 +54,15 @@
         const video = node('video'); video.controls = true; video.playsInline = true;
         video.preload = 'metadata'; video.src = file(main.file);
         video.setAttribute('aria-label', test.title); video.className = 'test-video'; card.append(video);
+        const playbackNotice=node('p','Браузер не смог воспроизвести это видео. Откройте или скачайте оригинал по ссылке ниже.','muted');playbackNotice.hidden=true;card.append(playbackNotice);video.addEventListener('error',()=>{playbackNotice.hidden=false;});
       }
       const notes = node('ul', undefined, 'review-findings');
       for (const note of test.notes || []) notes.append(node('li', note));
       card.append(notes, node('p', test.cost_note, 'muted'));
       const downloads = node('div', undefined, 'download-links');
-      for (const asset of assets) downloads.append(link(asset.label, openFile(asset.file)));
+      for (const asset of assets) {downloads.append(link(asset.label, openFile(asset.file)));if(test.id.startsWith('upload-')&&asset.kind==='video')downloads.append(link('Скачать оригинал',file(asset.file)+'?download=1'));}
       card.append(downloads, details('Проверка и происхождение',
-        `Статус: ${test.status}\nКвитанция: ${test.receipt_id}\nSHA-256 исходного манифеста: ${test.source_manifest_sha256}\nРазмещено для внутреннего просмотра. Выпуск рекламы не утверждён.`));
+        `Статус: ${test.status}\nКвитанция: ${test.receipt_id}\nSHA-256 ${test.id.startsWith('upload-')?'оригинала':'исходного манифеста'}: ${test.source_manifest_sha256}\nРазмещено для внутреннего просмотра. Выпуск рекламы не утверждён.`));
       byId('test-list').append(card);
     }
     const list = byId('post-list'); list.replaceChildren();
@@ -125,16 +126,34 @@
       const payload = await response.json(); if (!payload.ok || !payload.review) throw new Error('Invalid review');
       render(payload.review);
       const account = byId('account-link'); account.textContent = 'Выйти'; account.href = '#';
-      account.addEventListener('click', async (event) => {
+      account.onclick=async (event) => {
         event.preventDefault();
         try {
           const result = await fetch('/api/travelgtc/v1/auth/logout', { method: 'POST', credentials: 'same-origin' });
           if (!result.ok) throw new Error('Logout failed');
           location.reload();
         } catch { showError('Не удалось завершить сеанс. Обновите страницу и повторите выход.', false); }
-      });
+      };
     } catch { showError('Не удалось загрузить материалы. Обновите страницу; если ошибка сохраняется, сообщите команде.', false); }
   }
+  let uploadController,uploadId;
+  byId('upload-cancel').onclick=()=>uploadController?.abort();
+  byId('upload-file').onchange=()=>{const f=byId('upload-file').files[0];if(f&&!byId('upload-title').value)byId('upload-title').value=f.name.replace(/\.mp4$/i,'').slice(0,160);};
+  byId('video-upload-form').onsubmit=async event=>{
+    event.preventDefault();const selected=byId('upload-file').files[0];const title=byId('upload-title').value.trim();const status=byId('upload-status');
+    if(!selected||!title||! /\.mp4$/i.test(selected.name)||selected.size>200*1024*1024){status.textContent='Выберите MP4 размером до 200 МБ и укажите название.';return;}
+    const submit=byId('upload-submit'),cancel=byId('upload-cancel'),progress=byId('upload-progress');
+    submit.disabled=true;byId('upload-file').disabled=true;byId('upload-title').disabled=true;cancel.hidden=false;progress.hidden=false;progress.value=0;uploadController=new AbortController();uploadId=null;
+    async function request(path,options){const r=await fetch(api+path,{...options,credentials:'same-origin',signal:uploadController.signal});let j;try{j=await r.json();}catch{throw Error('Сервер не принял файл. Повторите загрузку.');}if(!r.ok||!j.ok)throw Error(r.status===401||r.status===403?'Войдите в аккаунт команды TravelGTC и повторите загрузку.':j.error?.message||'Загрузка не удалась.');return j;}
+    try{
+      status.textContent='Начинаем загрузку…';const job=await request('/uploads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,size:selected.size})});uploadId=job.id;
+      for(let offset=0;offset<selected.size;offset+=job.chunk_size){const chunk=selected.slice(offset,offset+job.chunk_size);await request('/uploads/'+job.id+'?offset='+offset,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:chunk});progress.value=Math.round(Math.min(offset+job.chunk_size,selected.size)/selected.size*100);status.textContent='Загружено '+progress.value+'%';}
+      status.textContent='Проверяем и сохраняем видео…';const result=await request('/uploads/'+job.id+'/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});uploadId=null;
+      location.hash='test-'+result.card.id;await load();status.textContent='Видео загружено. Ссылка на карточку — в адресной строке.';byId('upload-file').value='';byId('upload-title').value='';
+    }catch(e){status.textContent=e.name==='AbortError'?'Загрузка отменена.':e.message;if(uploadId)await fetch(api+'/uploads/'+uploadId,{method:'DELETE',credentials:'same-origin'}).catch(()=>{});}
+    finally{uploadController=null;uploadId=null;submit.disabled=false;byId('upload-file').disabled=false;byId('upload-title').disabled=false;cancel.hidden=true;}
+  };
+  window.addEventListener('beforeunload',e=>{if(uploadController){e.preventDefault();e.returnValue='';}});
   window.addEventListener('pagehide', clearPrivateContent);
   window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
   load();

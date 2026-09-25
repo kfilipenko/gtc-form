@@ -147,3 +147,38 @@ describe('Protected content review', () => {
     expect(response.statusCode).toBe(403);
   });
 });
+
+describe('Private owner video uploads',()=>{
+ const box=(type:string,body:Buffer)=>{const header=Buffer.alloc(8);header.writeUInt32BE(8+body.length);header.write(type,4);return Buffer.concat([header,body]);};
+ const handler=Buffer.alloc(20);handler.write('vide',8);
+ const mp4=Buffer.concat([box('ftyp',Buffer.from('isom0000isom')),box('moov',box('trak',box('mdia',box('hdlr',handler)))),box('mdat',Buffer.alloc(24,1))]);
+ const req=(role:string)=>({cookie:cookies[role]});
+ test.each(['anonymous','customer','other-project'])('denies upload by %s before accepting body',async role=>{
+  const r=await app.inject({method:'POST',url:route+'/uploads',headers:cookies[role]?req(role):{},payload:{title:'No',size:mp4.length}});expect(r.statusCode).toBe(403);
+ });
+ test('rejects foreign origin for a team member',async()=>{
+  const r=await app.inject({method:'POST',url:route+'/uploads',headers:{...req('team'),origin:'https://foreign.example'},payload:{title:'No',size:mp4.length}});expect(r.statusCode).toBe(403);
+ });
+ test('uploads in chunks, keeps bytes, serves privately and finalizes idempotently',async()=>{
+  const start=await app.inject({method:'POST',url:route+'/uploads',headers:req('team'),payload:{title:'Gemini <script>test</script>',size:mp4.length}});expect(start.statusCode).toBe(200);const id=start.json().id;
+  const wrongOwner=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=0',headers:{...req('admin'),'content-type':'application/octet-stream'},payload:mp4});expect(wrongOwner.statusCode).toBe(403);
+  const wrongOffset=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=1',headers:{...req('team'),'content-type':'application/octet-stream'},payload:mp4});expect(wrongOffset.statusCode).toBe(409);
+  for(const [offset,part] of [[0,mp4.subarray(0,24)],[24,mp4.subarray(24)]] as const){const r=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset='+offset,headers:{...req('team'),'content-type':'application/octet-stream'},payload:part});expect(r.statusCode).toBe(200);}
+  const finish=await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}});expect(finish.statusCode).toBe(200);const card=finish.json().card;expect(card.title).toContain('<script>');
+  const retry=await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}});expect(retry.json().card).toEqual(card);
+  const media=route+'/files/'+card.files[0].file;
+  const download=await app.inject({url:media+'?download=1',headers:req('team')});expect(download.statusCode).toBe(200);expect(download.rawPayload).toEqual(mp4);expect(download.headers['content-disposition']).toContain('attachment');
+  const range=await app.inject({url:media,headers:{...req('team'),range:'bytes=0-23'}});expect(range.statusCode).toBe(206);expect(range.rawPayload).toEqual(mp4.subarray(0,24));
+  expect((await app.inject({url:media})).statusCode).toBe(403);
+  const catalog=await app.inject({url:route,headers:req('team')});expect(catalog.json().review.test_results[0].id).toBe(card.id);
+ });
+ test('rejects oversized declaration, incomplete and fake MP4; cancellation cleans staging',async()=>{
+  expect((await app.inject({method:'POST',url:route+'/uploads',headers:req('team'),payload:{title:'Too big',size:201*1024*1024}})).statusCode).toBe(400);
+  const start=await app.inject({method:'POST',url:route+'/uploads',headers:req('team'),payload:{title:'Fake',size:64}});const id=start.json().id;
+  expect((await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}})).statusCode).toBe(409);
+  await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=0',headers:{...req('team'),'content-type':'application/octet-stream'},payload:Buffer.alloc(64)});
+  expect((await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}})).statusCode).toBe(422);
+  expect((await app.inject({method:'DELETE',url:route+'/uploads/'+id,headers:req('team')})).statusCode).toBe(200);
+  expect((await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}})).statusCode).toBe(404);
+ });
+});

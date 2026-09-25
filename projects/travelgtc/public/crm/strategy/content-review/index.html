@@ -7,8 +7,8 @@
   <meta name="referrer" content="same-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Материалы для просмотра — TravelGTC</title>
-  <link rel="stylesheet" href="/assets/css/content-review.css?v=20260923-2">
-  <script src="/assets/js/content-review.js?v=20260924-1" defer></script>
+  <link rel="stylesheet" href="/assets/css/content-review.css?v=20260925-upload-1">
+  <script src="/assets/js/content-review.js?v=20260925-upload-1" defer></script>
 </head>
 <body>
   <header class="review-header">
@@ -20,6 +20,17 @@
     <p id="load-status" class="notice" role="status">Проверяем доступ к материалам…</p>
     <noscript><p class="notice">Для просмотра включите JavaScript в браузере.</p></noscript>
     <div id="review-workspace" hidden>
+      <section class="review-intro" aria-label="Загрузка видео">
+        <h2>Загрузить свой ролик</h2>
+        <form id="video-upload-form">
+          <label>Название ролика<input id="upload-title" type="text" maxlength="160" required placeholder="Например: Gemini — отдых у моря"></label>
+          <label>Видео MP4, до 200 МБ<input id="upload-file" type="file" accept="video/mp4,.mp4" required></label>
+          <button id="upload-submit" type="submit" class="link-button">Загрузить видео</button>
+          <button id="upload-cancel" type="button" class="link-button" hidden>Отменить</button>
+          <progress id="upload-progress" max="100" value="0" hidden aria-label="Загрузка видео"></progress>
+          <p id="upload-status" role="status">Оригинал сохранится в закрытой галерее без перекодирования.</p>
+        </form>
+      </section>
       <section class="review-intro" aria-label="Состояние пакета"><p class="eyebrow" id="review-title"></p><h2>Черновики для обсуждения</h2><p id="review-summary"></p><p>Публикация не разрешена. Оценка PASS относится к отдельной проверке и не означает утверждение материала.</p><p class="muted" id="review-budget"></p></section>
       <nav class="section-nav" aria-label="Материалы"><a href="#test-results" id="test-results-nav" hidden>Новые тесты</a><a href="#posts">5 направлений</a><a href="#visuals">Визуалы</a><a href="#video">Видео и аудио</a><a href="#calendar">План на 14 дней</a><a href="#handoff">Передача Мире</a></nav>
       <section id="test-results" hidden><div class="section-heading"><p class="eyebrow">Новые результаты</p><h2>Тесты видео и инструментов</h2><p>Оригинальные результаты для просмотра. Технически успешный тест может требовать доработки перед рекламным выпуском.</p></div><div id="test-list"></div></section>

@@ -1,3 +1,4 @@
+import {ReviewUploads,UploadError,UPLOAD_CHUNK} from './reviewUploads.js';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -59,6 +60,7 @@ export function registerContentReview(app: FastifyInstance, options: {
   onAuthError: (error: unknown, request: FastifyRequest, reply: FastifyReply) => unknown;
   allowedOrigins: string[];
 }) {
+  const uploads=new ReviewUploads(options.directory);
   async function protect(request: FastifyRequest, reply: FastifyReply) {
     reply.headers({
       'Cache-Control': 'private, no-store',
@@ -71,9 +73,20 @@ export function registerContentReview(app: FastifyInstance, options: {
         request.headers['sec-fetch-site'] === 'cross-site') {
       return reply.code(403).send({ ok: false, error: { code: 'review_origin_denied' } });
     }
-    try { await options.authorize(request); }
+    try { const session=await options.authorize(request); (request as any).reviewUser=(session as any)?.user?.userId; }
     catch (error) { return options.onAuthError(error, request, reply); }
   }
+
+  // Encapsulated binary parser; auth and origin checks run before reading any upload body.
+  app.register(async uploadApp=>{
+    uploadApp.addContentTypeParser('application/octet-stream',{parseAs:'buffer',bodyLimit:UPLOAD_CHUNK},(_req,body,done)=>done(null,body));
+    const auth=async(req:FastifyRequest,reply:FastifyReply)=>{await protect(req,reply);if(!reply.sent&&!(req as any).reviewUser)return reply.code(403).send({ok:false});};
+    async function run(reply:FastifyReply,fn:()=>Promise<unknown>){try{return reply.send({ok:true,...(await fn() as object)});}catch(e){return reply.code(e instanceof UploadError?e.status:503).send({ok:false,error:{message:e instanceof UploadError?e.message:'Не удалось сохранить видео. Повторите загрузку.'}});}}
+    uploadApp.post(base+'/uploads',{onRequest:auth,bodyLimit:4096},async(req,reply)=>run(reply,()=>uploads.start((req as any).reviewUser,(req.body as any)?.title,(req.body as any)?.size)));
+    uploadApp.put<{Params:{id:string};Querystring:{offset:string}}>(base+'/uploads/:id',{onRequest:auth,bodyLimit:UPLOAD_CHUNK},async(req,reply)=>run(reply,()=>uploads.chunk((req as any).reviewUser,req.params.id,req.query.offset,req.body as Buffer)));
+    uploadApp.post<{Params:{id:string}}>(base+'/uploads/:id/complete',{onRequest:auth,bodyLimit:1024},async(req,reply)=>run(reply,async()=>({card:await uploads.finish((req as any).reviewUser,req.params.id)})));
+    uploadApp.delete<{Params:{id:string}}>(base+'/uploads/:id',{onRequest:auth},async(req,reply)=>run(reply,async()=>{await uploads.cancel((req as any).reviewUser,req.params.id);return {}; }));
+  });
 
   app.get(base, { preHandler: protect }, async (_request, reply) => {
     try {
@@ -81,7 +94,7 @@ export function registerContentReview(app: FastifyInstance, options: {
       try {
         if (!(await file.stat()).isFile()) throw new Error('Not a file');
         const review = JSON.parse(await file.readFile('utf8'));
-        return reply.send({ ok: true, review: { ...review, test_results: await readTestResults(options.directory) } });
+        return reply.send({ ok: true, review: { ...review, test_results: [...await uploads.cards(),...await readTestResults(options.directory)] } });
       } finally { await file.close(); }
     } catch {
       return reply.code(503).send({ ok: false, error: { code: 'review_unavailable', message: 'Материалы временно недоступны.' } });
@@ -90,7 +103,9 @@ export function registerContentReview(app: FastifyInstance, options: {
 
   app.get<{ Params: { filename: string } }>(`${base}/files/:filename`, { preHandler: protect }, async (request, reply) => {
     const name = request.params.filename;
-    let contentType = Object.hasOwn(files, name) ? files[name] : undefined;
+    let uploadedPath:string|null=null;
+    if(name.startsWith('test-upload-')){try{uploadedPath=await uploads.path(name);}catch{return reply.code(404).send({ok:false});}}
+    let contentType = uploadedPath?'video/mp4':Object.hasOwn(files, name) ? files[name] : undefined;
     if (!contentType && testFilename.test(name)) {
       try {
         const tests = await readTestResults(options.directory);
@@ -101,7 +116,7 @@ export function registerContentReview(app: FastifyInstance, options: {
     }
     if (!contentType) return reply.code(404).send({ ok: false });
     let file;
-    try { file = await open(join(options.directory, name), constants.O_RDONLY | constants.O_NOFOLLOW); }
+    try { file = await open(uploadedPath||join(options.directory, name), constants.O_RDONLY | constants.O_NOFOLLOW); }
     catch { return reply.code(404).send({ ok: false }); }
     try {
       const stat = await file.stat();
@@ -113,7 +128,7 @@ export function registerContentReview(app: FastifyInstance, options: {
         return reply.code(416).header('Content-Range', `bytes */${stat.size}`).send();
       }
       reply.type(contentType).header('Accept-Ranges', 'bytes');
-      if (name.endsWith('.md') || name.endsWith('.srt') || name.endsWith('.json')) {
+      if ((request.query as any)?.download==='1' || name.endsWith('.md') || name.endsWith('.srt') || name.endsWith('.json')) {
         reply.header('Content-Disposition', `attachment; filename="${name}"`);
       }
       if (range) {
