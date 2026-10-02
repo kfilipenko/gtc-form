@@ -127,6 +127,56 @@ with os.fdopen(fd,'rb') as f:
 def publish(data, raw_hash, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asset):
     validate(data, exchange)
     private.mkdir(parents=True, exist_ok=True, mode=0o750)
+    # Also protects direct/operator calls, not only the periodic main() runner.
+    with open(private / '.publication.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _publish_locked(data, raw_hash, exchange, private, fetch)
+
+
+def content_fingerprint(data):
+    """Exact complete deliverable set, independent of transport ID or filenames."""
+    assets = sorted((a['kind'], a['size'], a['sha256'], bool(a.get('primary')))
+                    for a in data['files'])
+    return digest(json.dumps([data['project_id'], data['task_id'], assets]).encode())
+
+
+def reconcile_catalog(exchange=EXCHANGE, private=PRIVATE, apply=False):
+    """Backfill verified receipt times and consolidate exact duplicates; keep all bytes/receipts."""
+    with open(private / '.publication.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        catalog = read_json(private / 'test-results.json')
+        groups = {}
+        for item in catalog['tests']:
+            receipt_path = exchange / 'previews' / (item['id'] + '.json')
+            if receipt_path.exists():
+                receipt = read_json(receipt_path)
+                if receipt.get('preview_sha256') == item['preview_sha256'] and receipt.get('status') == 'PUBLISHED_INTERNAL_REVIEW':
+                    item['published_at'] = receipt['published_at']
+            item['content_fingerprint'] = content_fingerprint(item)
+            groups.setdefault(item['content_fingerprint'], []).append(item)
+        duplicates = []
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            ordered = sorted(group, key=lambda t: (t.get('published_at') or '9999', t['id']))
+            canonical = ordered[0]
+            canonical.pop('duplicate_of', None)
+            aliases = canonical.setdefault('duplicate_deliveries', [])
+            for item in ordered[1:]:
+                item['duplicate_of'] = canonical['id']
+                if not any(a['id'] == item['id'] for a in aliases):
+                    aliases.append({'id': item['id'], 'published_at': item.get('published_at'),
+                                    'report_receipt_id': item['receipt_id']})
+                duplicates.append({'id': item['id'], 'canonical_id': canonical['id']})
+        if apply:
+            atomic_json(private / 'test-results.json', catalog)
+        return {'cards': len(catalog['tests']), 'with_publication_time': sum(bool(t.get('published_at')) for t in catalog['tests']),
+                'duplicates': duplicates, 'applied': apply}
+
+
+def _publish_locked(data, raw_hash, exchange, private, fetch):
+    validate(data, exchange)
+    private.mkdir(parents=True, exist_ok=True, mode=0o750)
     catalog_path = private / 'test-results.json'
     catalog = read_json(catalog_path) if catalog_path.exists() else {'schema_version': 1, 'tests': []}
     if catalog.get('schema_version') != 1 or not isinstance(catalog.get('tests'), list):
@@ -134,9 +184,41 @@ def publish(data, raw_hash, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asse
     old = next((t for t in catalog['tests'] if t.get('id') == data['id']), None)
     if old and old.get('preview_sha256') != raw_hash:
         raise ValueError('Immutable preview conflict; use a new id')
+    fingerprint = content_fingerprint(data)
+    same = next((t for t in catalog['tests'] if t['id'] != data['id']
+                 and not t.get('duplicate_of') and content_fingerprint(t) == fingerprint), None)
+    if same:
+        # Reuse only verified private bytes; preserve both report receipts.
+        for asset in same['files']:
+            target = private / asset['file']
+            if target.is_symlink() or target.stat().st_size != asset['size'] or digest(target.read_bytes()) != asset['sha256']:
+                raise ValueError('Existing asset conflict')
+        receipt_path = exchange / 'previews' / (data['id'] + '.json')
+        if receipt_path.exists():
+            receipt = read_json(receipt_path)
+            if receipt.get('preview_sha256') != raw_hash:
+                raise ValueError('Publication receipt conflict')
+        else:
+            receipt = {'id': data['id'], 'task_id': TASK, 'project_id': '0040',
+                       'status': 'PUBLISHED_INTERNAL_REVIEW', 'preview_sha256': raw_hash,
+                       'report_receipt_id': data['receipt_id'], 'duplicate_of': same['id'],
+                       'url': PAGE + '#test-' + same['id'],
+                       'published_at': datetime.now(timezone.utc).isoformat(),
+                       'publication_status': 'INTERNAL_REVIEW_ONLY',
+                       'files': [{k: a[k] for k in ['file', 'size', 'sha256']} for a in same['files']]}
+        aliases = same.setdefault('duplicate_deliveries', [])
+        if not any(a['id'] == data['id'] for a in aliases):
+            aliases.append({'id': data['id'], 'published_at': receipt['published_at'],
+                            'report_receipt_id': data['receipt_id']})
+            atomic_json(catalog_path, catalog)
+        if not receipt_path.exists():
+            atomic_json(receipt_path, receipt, 0o644)
+        return receipt
+    published_at = (old or {}).get('published_at')
     item = {k: data[k] for k in ['id', 'project_id', 'task_id', 'receipt_id', 'title', 'summary',
                                'status', 'status_label', 'cost_note', 'notes', 'date', 'source_manifest_sha256']}
-    item.update(preview_sha256=raw_hash, files=[], publication_status='INTERNAL_REVIEW_ONLY')
+    item.update(preview_sha256=raw_hash, files=[], publication_status='INTERNAL_REVIEW_ONLY',
+                published_at=published_at, content_fingerprint=fingerprint)
     with tempfile.TemporaryDirectory(prefix='.preview-stage-', dir=private) as stage_name:
         stage = Path(stage_name)
         for asset in data['files']:
@@ -156,6 +238,9 @@ def publish(data, raw_hash, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asse
             item['files'].append({**asset, 'file': target_name})
         for fetched in stage.iterdir():
             os.replace(fetched, private / fetched.name)
+    # Timestamp readiness, not the beginning of a potentially long media transfer.
+    published_at = published_at or datetime.now(timezone.utc).isoformat()
+    item['published_at'] = published_at
     if not old:
         catalog['tests'].insert(0, item)
         encoded = json.dumps(catalog, ensure_ascii=False).encode()
@@ -164,7 +249,7 @@ def publish(data, raw_hash, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asse
         atomic_json(catalog_path, catalog)
     receipt = {'id': data['id'], 'task_id': TASK, 'project_id': '0040', 'status': 'PUBLISHED_INTERNAL_REVIEW',
                'preview_sha256': raw_hash, 'report_receipt_id': data['receipt_id'],
-               'url': PAGE + '#test-' + data['id'], 'published_at': datetime.now(timezone.utc).isoformat(),
+               'url': PAGE + '#test-' + data['id'], 'published_at': published_at,
                'publication_status': 'INTERNAL_REVIEW_ONLY',
                'files': [{k: a[k] for k in ['file', 'size', 'sha256']} for a in item['files']]}
     receipt_path = exchange / 'previews' / (data['id'] + '.json')

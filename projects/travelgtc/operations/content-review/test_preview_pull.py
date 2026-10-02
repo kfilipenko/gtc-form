@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 spec = importlib.util.spec_from_file_location('preview_pull', Path(__file__).with_name('preview_pull.py'))
 p = importlib.util.module_from_spec(spec)
@@ -52,6 +53,47 @@ class PreviewTest(unittest.TestCase):
         self.publish()
         d = copy.deepcopy(self.data); d['title'] = 'Changed'
         with self.assertRaises(ValueError): self.publish(d)
+
+    def test_duplicate_different_id_returns_original_link_without_second_card(self):
+        first = self.publish()
+        d = copy.deepcopy(self.data); d['id'] = 'test-v2'; d['title'] = 'Another agent delivery'
+        second = self.publish(d)
+        self.assertEqual(second['duplicate_of'], first['id'])
+        self.assertEqual(second['url'], first['url'])
+        self.assertEqual(self.publish(d), second)
+        tests = p.read_json(self.private / 'test-results.json')['tests']
+        self.assertEqual(len(tests), 1)
+        self.assertEqual(tests[0]['published_at'], first['published_at'])
+        self.assertEqual(len(tests[0]['duplicate_deliveries']), 1)
+
+    def test_concurrent_publishers_cannot_insert_duplicate_cards(self):
+        a = copy.deepcopy(self.data); b = copy.deepcopy(self.data); b['id'] = 'test-v2'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(self.publish, [a, b]))
+        self.assertEqual(len(p.read_json(self.private / 'test-results.json')['tests']), 1)
+        self.assertEqual(results[0]['url'], results[1]['url'])
+
+    def test_changed_supplementary_file_is_a_new_delivery(self):
+        self.publish()
+        d = copy.deepcopy(self.data); d['id'] = 'test-v2'
+        d['files'].append({'file': 'notes.txt', 'kind': 'document', 'size': 5,
+                           'sha256': p.digest(b'video'), 'label': 'Updated report'})
+        self.assertNotIn('duplicate_of', self.publish(d))
+        self.assertEqual(len(p.read_json(self.private / 'test-results.json')['tests']), 2)
+
+    def test_migration_preserves_receipts_and_uses_actual_first_publication(self):
+        first = self.publish()
+        path = self.private / 'test-results.json'; catalog = p.read_json(path)
+        old = copy.deepcopy(catalog['tests'][0]); old['id'] = 'test-v2'; old.pop('published_at')
+        catalog['tests'].insert(0, old); p.atomic_json(path, catalog)
+        second = {**first, 'id': 'test-v2', 'published_at': '2099-01-01T00:00:00+00:00'}
+        receipt = self.exchange / 'previews' / 'test-v2.json'; p.atomic_json(receipt, second)
+        before = receipt.read_bytes()
+        result = p.reconcile_catalog(self.exchange, self.private, apply=True)
+        self.assertEqual(result['duplicates'], [{'id': 'test-v2', 'canonical_id': 'test-v1'}])
+        self.assertEqual(receipt.read_bytes(), before)
+        migrated = path.read_bytes(); p.reconcile_catalog(self.exchange, self.private, apply=True)
+        self.assertEqual(path.read_bytes(), migrated)
 
     def test_wrong_asset_hash_never_publishes(self):
         with self.assertRaises(ValueError): self.publish(content=b'wrong')

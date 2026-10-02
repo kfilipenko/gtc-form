@@ -40,13 +40,29 @@
     byId('review-title').textContent = review.title;
     byId('review-summary').textContent = review.summary;
     byId('review-budget').textContent = review.budget;
-    const tests = Array.isArray(review.test_results) ? review.test_results : [];
+    const allTests = Array.isArray(review.test_results) ? review.test_results : [];
+    const tests = allTests.filter((test) => !test.duplicate_of).slice().sort((a, b) =>
+      (Date.parse(b.published_at) || Date.parse(b.date) || 0) - (Date.parse(a.published_at) || Date.parse(a.date) || 0));
+    const formatTime = (value) => !value || !Number.isFinite(Date.parse(value)) ? 'время не сохранено' : new Intl.DateTimeFormat('ru-RU', {
+      timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).format(new Date(value)) + ' UTC';
     byId('test-results').hidden = tests.length === 0;
     byId('test-results-nav').hidden = tests.length === 0;
     byId('test-list').replaceChildren();
     for (const test of tests) {
       const card = node('article', undefined, 'post-card test-card'); card.id = `test-${test.id}`;
-      card.append(node('p', test.date, 'eyebrow'), node('h3', test.title),
+      const stamp = node('p', undefined, 'eyebrow');
+      if (test.published_at && Number.isFinite(Date.parse(test.published_at))) {
+        const time = node('time', 'Опубликовано: ' + formatTime(test.published_at));
+        time.dateTime = test.published_at; stamp.append(time);
+      } else { stamp.textContent = `${test.date} · точное время публикации не сохранено`; }
+      for (const alias of test.duplicate_deliveries || []) {
+        const anchor = node('span'); anchor.id = `test-${alias.id}`; card.append(anchor);
+      }
+      card.append(stamp);
+      if (test === tests[0] && test.published_at) card.append(node('span', 'Последняя публикация', 'badge pass'));
+      card.append(node('h3', test.title),
         node('span', test.status_label, 'badge revise'), node('p', test.summary));
       const assets = Array.isArray(test.files) ? test.files : [];
       const main = assets.find((asset) => asset.kind === 'video' && asset.primary);
@@ -63,6 +79,10 @@
       for (const asset of assets) {downloads.append(link(asset.label, openFile(asset.file)));if(test.id.startsWith('upload-')&&asset.kind==='video')downloads.append(link('Скачать оригинал',file(asset.file)+'?download=1'));}
       card.append(downloads, details('Проверка и происхождение',
         `Статус: ${test.status}\nКвитанция: ${test.receipt_id}\nSHA-256 ${test.id.startsWith('upload-')?'оригинала':'исходного манифеста'}: ${test.source_manifest_sha256}\nРазмещено для внутреннего просмотра. Выпуск рекламы не утверждён.`));
+      if (test.duplicate_deliveries?.length) {
+        card.append(details('Повторные поставки объединены',
+          test.duplicate_deliveries.map((entry) => `${entry.id} · ${formatTime(entry.published_at)} · те же файлы`).join('\n')));
+      }
       byId('test-list').append(card);
     }
     const list = byId('post-list'); list.replaceChildren();

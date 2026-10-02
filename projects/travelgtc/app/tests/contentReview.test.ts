@@ -164,7 +164,7 @@ describe('Private owner video uploads',()=>{
   const wrongOwner=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=0',headers:{...req('admin'),'content-type':'application/octet-stream'},payload:mp4});expect(wrongOwner.statusCode).toBe(403);
   const wrongOffset=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=1',headers:{...req('team'),'content-type':'application/octet-stream'},payload:mp4});expect(wrongOffset.statusCode).toBe(409);
   for(const [offset,part] of [[0,mp4.subarray(0,24)],[24,mp4.subarray(24)]] as const){const r=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset='+offset,headers:{...req('team'),'content-type':'application/octet-stream'},payload:part});expect(r.statusCode).toBe(200);}
-  const finish=await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}});expect(finish.statusCode).toBe(200);const card=finish.json().card;expect(card.title).toContain('<script>');
+  const finish=await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}});expect(finish.statusCode).toBe(200);const card=finish.json().card;expect(card.title).toContain('<script>');expect(Number.isFinite(Date.parse(card.published_at))).toBe(true);
   const retry=await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}});expect(retry.json().card).toEqual(card);
   const media=route+'/files/'+card.files[0].file;
   const download=await app.inject({url:media+'?download=1',headers:req('team')});expect(download.statusCode).toBe(200);expect(download.rawPayload).toEqual(mp4);expect(download.headers['content-disposition']).toContain('attachment');
