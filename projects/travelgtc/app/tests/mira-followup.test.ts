@@ -2,12 +2,24 @@ import {deliver} from '../src/modules/ai/miraDeliveryV6.js';
 import {describe,test,expect,vi} from 'vitest';
 import Fastify from 'fastify';
 import {registerMiraPublic} from '../src/server/miraPublic.js';
-import {GuestChatService} from '../src/modules/ai/guestChat.js';
+import {GuestChatService,buildReferralGateContext} from '../src/modules/ai/guestChat.js';
 import {classifyMiraIntent,contextualMiraQuestion} from '../src/modules/ai/miraIntent.js';
 import {travelHandoff} from '../src/modules/ai/miraTravelHandoff.js';
 import {BoundInvitationChat} from '../src/modules/ai/guestInvitations/chat.js';
 const history=(questions:string[])=>questions.flatMap(content=>[{role:'user',content},{role:'assistant',content:'Уточните предпочтения.'}]);
 describe('Mira agreed chat fixes',()=>{
+ test('guest instructions require a verified link, not a TravelGTC signup or consent gate',()=>{
+ const context=buildReferralGateContext(0);
+ expect(context).toContain('Не требуй согласия');
+ expect(context).toContain('Не запрашивай имя, email, телефон');
+ expect(context).toContain('передать подходящую проверенную ссылку');
+ });
+ test('exhausted session points to guest application without demanding local signup',async()=>{
+ const client={query:async(q:string)=>({rows:q.includes('select g.*')?[{completed_turns:20}]:[]}),release(){}};
+ const ask=vi.fn();const service=new GuestChatService({connect:async()=>client} as any);
+ await expect(service.reply('a'.repeat(64),'Хочу посмотреть приложение',ask)).rejects.toThrow('https://free.traveladvantage.com/KFilip909');
+ expect(ask).not.toHaveBeenCalled();
+ });
  test('Maldives short replies count toward the handoff',()=>{
  const h=history(['Как выгодно путешествовать','Например Мальдивы','Бунгало на воде','С 10 по 20 октября']);
  expect(travelHandoff('На 2 человека',h)).toContain('Дать гостевое приглашение?');

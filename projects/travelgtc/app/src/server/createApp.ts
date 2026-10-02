@@ -135,7 +135,7 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
   app.post('/api/travelgtc/v1/ai/chat', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     try {
-      if (!config.guestChatEnabled) return reply.code(401).send({ok:false,error:{code:'authentication_required',message:'Войдите в TravelGTC.'}});
+      if (!config.guestChatEnabled) return reply.code(503).send({ok:false,error:{code:'guest_chat_unavailable',message:'Гостевой чат временно недоступен. Попробуйте позже.'}});
       if (!guestChat || !azureAgent) throw new GuestChatError(503,'Мира временно недоступна. Попробуйте позже.');
       requireGuestOrigin(request);
       guestGlobalLimiter.check('all');
@@ -154,7 +154,7 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
       return reply.send({ok:true,mode:'azure',answer:result.answer,history_persisted:true,purchase_intent:result.purchaseIntent,
         referral_registration_url:result.referralUrl,completed_turns:result.completedTurns,
         contact_status:result.purchaseIntent?'ready_to_subscribe':'cold_contact',partner_registration_verified:false,
-        registration_url:'/auth/?mode=register&next=%2Fmira%2F',intent:result.intent});
+        registration_url:result.referralUrl,intent:result.intent});
     } catch (error) {
       if (error instanceof GuestChatError) {
         if (error.statusCode===410) reply.header('Set-Cookie',clearCookie(GUEST_COOKIE,config.authSecureCookies));

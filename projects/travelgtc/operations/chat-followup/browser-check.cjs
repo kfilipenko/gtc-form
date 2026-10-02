@@ -11,8 +11,10 @@ for(const width of [390,1440])for(const path of ['/','/mira/']){
  else if(url.endsWith('/ai/chat')){requests.push(route.request().postDataJSON());await new Promise(r=>resolveAnswer=r);body={ok:true,answer:'НАЧАЛО ОТВЕТА\n\n'+('Разбираем условия поездки и возможности приложения.\n\n'.repeat(30))};}
  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
  });
- await page.goto('http://127.0.0.1:4197'+path);await page.waitForTimeout(250);
- assert.equal(await page.locator('#consent').count(),0);checks++;
+ await page.goto((process.env.MIRA_BASE_URL||'http://127.0.0.1:4197')+path);await page.waitForTimeout(250);
+ assert.equal(await page.locator('#consent,input[type=checkbox],input[type=email],input[type=tel]').count(),0);checks++;
+ assert(!(await page.locator('body').innerText()).includes('30 дней'));checks++;
+ assert(await page.locator('a[href="/legal/privacy/"]').count()>0);checks++;
  await page.locator('#question').fill('Хочу посмотреть приложение');await page.locator('#send').click();
  await page.waitForFunction(()=>document.querySelector('#state').textContent.includes('обдумывает'));
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));resolveAnswer();

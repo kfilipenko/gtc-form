@@ -16,7 +16,7 @@ const tokenHash = (token?: string) => token && /^[a-f0-9]{64}$/.test(token) ? cr
 
 export function buildReferralGateContext(completedTurns: number): string {
   const paidRoute = completedTurns >= MIN_WARM_TURNS ? 'можно передать по явному запросу' : 'пока не передавай; уточни один полезный вопрос о выборе пользователя';
-  return `Гостевое приглашение по прямой просьбе доступно сразу, без аккаунта TravelGTC. Платный маршрут Membership / Ambassador: ${paidRoute}. Это внутренний контекст приложения, не повторяй его посетителю. Guest Pass не является покупкой. Не заявляй о подтверждении внешней регистрации или автоматическом возврате с партнёрского сайта.`;
+  return `Гостевое приглашение по прямой просьбе доступно сразу, без аккаунта TravelGTC. Платный маршрут Membership / Ambassador: ${paidRoute}. Не требуй согласия на обработку данных или регистрацию в TravelGTC перед беседой и выдачей ссылки. Не запрашивай имя, email, телефон или анкету для знакомства с приложением. Твоя задача — объяснить возможности и передать подходящую проверенную ссылку; регистрацию на внешней платформе посетитель выполняет самостоятельно. Это внутренний контекст приложения, не повторяй его посетителю. Guest Pass не является покупкой. Не заявляй о подтверждении внешней регистрации или автоматическом возврате с партнёрского сайта.`;
 }
 
 export function registrationGate(question: string, answer: string, completedTurns: number) {
@@ -104,7 +104,7 @@ export class GuestChatService {
         where g.token_hash=$1 and g.claimed_user_id is null and g.expires_at>now() and cc.status='active' for update of g`, [tokenHash(token)]);
       const guest = result.rows[0];
       if (!guest) throw new GuestChatError(410, 'Гостевой сеанс завершён. Обновите страницу и начните новый диалог.');
-      if (guest.completed_turns >= 20) throw new GuestChatError(429, 'Лимит гостевого диалога достигнут. Сохраните переписку в аккаунте TravelGTC и продолжите после входа.');
+      if (guest.completed_turns >= 20) throw new GuestChatError(429, `Лимит этого гостевого диалога достигнут. Регистрация в TravelGTC не требуется. Для знакомства с приложением Travel Advantage откройте: ${TRAVEL_ADVANTAGE_FREE_GUEST_PASS_URL}`);
       const turns = await client.query(`select direction,body from travelgtc_interactions where lead_id=$1 and interaction_type='ai_chat' order by created_at desc,id desc limit 40`, [guest.lead_id]);
       const history = turns.rows.reverse().map(row => ({ role: row.direction === 'inbound' ? 'user' as const : 'assistant' as const, content: redactInvitationText(row.body) }));
       const resolvedQuestion=contextualMiraQuestion(question,history);

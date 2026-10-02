@@ -2,7 +2,7 @@ import {createWaitingJokes} from '/assets/js/mira-waiting.js?v=1';
 (()=>{
 'use strict';const $=s=>document.querySelector(s),base='/api/travelgtc/voice-pilot/';let mode=false,busy=false,generation=0,controller,stream,recorder,interval,ctx,source;
 let authenticated=false,ready=false,sessionReady=false,followAnswer=true;const state=t=>$('#state').textContent=t;
-function error(t){$('#error').textContent=t;$('#error').hidden=!t;}
+function error(t){$('#error').replaceChildren();if(t)render(t,$('#error'));$('#error').hidden=!t;}
 function render(text,el){
  const parts=text.split(/(https:\/\/[^\s<>\)\]]+|\*\*[^*]+\*\*)/g);
  for(const part of parts){if(part.startsWith('https://')){const a=document.createElement('a');a.href=part;a.textContent=part;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}else if(part.startsWith('**')&&part.endsWith('**')){const strong=document.createElement('strong');strong.textContent=part.slice(2,-2);el.append(strong);}else el.append(document.createTextNode(part));}
@@ -25,7 +25,7 @@ function bubble(text,user=false,reveal=true){const el=document.createElement('di
 async function ensureSession(){if(!ready)throw Error('Чат загружается. Попробуйте через секунду.');if(authenticated||sessionReady)return;
  await api('/api/travelgtc/v1/ai/chat/session',{});sessionReady=true;
 }
-async function api(path,data,signal){const res=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});const j=await res.json();if(!res.ok||!j.ok)throw Error(j.error?.message|| (res.status===403?'Обновите страницу и войдите в чат.':res.status===429?'Небольшая пауза: повторите через минуту.':'Сервис временно недоступен. Попробуйте снова.'));return j;}
+async function api(path,data,signal){const res=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});const j=await res.json();if(!res.ok||!j.ok)throw Error(j.error?.message|| (res.status===403?'Обновите страницу и повторите вопрос.':res.status===429?'Небольшая пауза: повторите через минуту.':'Сервис временно недоступен. Попробуйте снова.'));return j;}
 
 const waiting=createWaitingJokes({context:()=>ctx,onStart:()=>state('Мира говорит'),onEnd:()=>state('Готовлю ответ…')});
 async function unlock(){ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=='running')await ctx.resume();}
@@ -50,10 +50,10 @@ $('#send').onclick=()=>ask($('#question').value);$('#question').onkeydown=e=>{if
    const gate=await fetch('/api/travelgtc/v1/crm/content-review/pilot-20260922',{credentials:'same-origin',cache:'no-store'});if(!gate.ok)throw Error('Для закрытого теста нужен вход с правами команды TravelGTC.');
    $('#gate').hidden=true;$('#workspace').hidden=false;$('#sample').src='/api/travelgtc/v1/crm/content-review/pilot-20260922/files/test-travelgtc-mira-voice-20260924-v1--mira-voice-sample.mp4';
   }
-  if(authenticated){if($('#logout')){$('#logout').hidden=false;$('#logout').onclick=async()=>{await api('/api/travelgtc/v1/auth/logout',{});location.reload();};}if($('#consent'))$('#consent').closest('label').hidden=true;if($('#auth-link')){$('#auth-link').textContent=a.user?.displayName||'Мой аккаунт';$('#auth-link').href='/auth/';}if($('#crm-link'))$('#crm-link').hidden=!a.can_access_crm;}
+  if(authenticated){if($('#logout')){$('#logout').hidden=false;$('#logout').onclick=async()=>{await api('/api/travelgtc/v1/auth/logout',{});location.reload();};}if($('#auth-link')){$('#auth-link').textContent=a.user?.displayName||'Мой аккаунт';$('#auth-link').href='/auth/';}if($('#crm-link'))$('#crm-link').hidden=!a.can_access_crm;}
   const r=await fetch(authenticated?'/api/travelgtc/v1/account/ai/chat/history':'/api/travelgtc/v1/ai/chat/history',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Не удалось загрузить историю. Обновите страницу.');const h=await r.json();
   if(h.messages?.length){$('#messages').replaceChildren();for(const m of h.messages)bubble(String(m.body),m.direction==='inbound',false);$('#messages').scrollTop=$('#messages').scrollHeight;}
-  if(!authenticated){const access=await fetch('/api/travelgtc/v1/ai/voice/access',{credentials:'same-origin',cache:'no-store'});sessionReady=access.ok;if(sessionReady&&$('#consent'))$('#consent').closest('label').hidden=true;}
+  if(!authenticated){const access=await fetch('/api/travelgtc/v1/ai/voice/access',{credentials:'same-origin',cache:'no-store'});sessionReady=access.ok;}
   ready=true;
  }catch(e){error(e.message);if($('#gate-text')){$('#gate-text').textContent=e.message;$('#login').hidden=false;}}})();
 })();

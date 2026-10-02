@@ -1031,31 +1031,10 @@ async function ensureAuthenticatedForAiChat(question, panel, messages) {
     return true;
   }
 
-  const consent = panel.querySelector('[data-guest-consent]');
-  if (consent && !consent.checked) {
-    consent.focus();
-    consent.reportValidity();
-    return false;
-  }
-  return Boolean(consent && consent.checked);
+  removeAiAuthGate(messages);
+  return true;
 }
 
-function showAiAuthGate(panel, messages) {
-  if (messages.querySelector("[data-ai-auth-gate]")) {
-    return;
-  }
-  appendAiMessage(
-    messages,
-    "Чтобы Мира могла сохранить историю диалога, отправить документы и передать ваш запрос в CRM, сначала войдите или зарегистрируйтесь в TravelGTC.\n\nЯ сохраню выбранный вопрос и верну вас обратно в чат.",
-    "bot",
-    { authGate: true },
-  );
-  messages.scrollTop = messages.scrollHeight;
-  const input = panel.querySelector('input[name="question"]');
-  if (input) {
-    input.placeholder = "Войдите, чтобы начать диалог с Мирой";
-  }
-}
 
 function removeAiAuthGate(messages) {
   messages.querySelectorAll("[data-ai-auth-gate]").forEach((item) => item.remove());
@@ -1112,7 +1091,7 @@ async function askAiQuestion(form, messages, question, submitButton) {
   try {
     const body = await requestApi(authState.authenticated ? "/api/travelgtc/v1/account/ai/chat" : "/api/travelgtc/v1/ai/chat", {
       method: "POST",
-      body: JSON.stringify({ question, ...getAiChatContext(), guest_consent: !authState.authenticated && Boolean(document.querySelector('[data-guest-consent]:checked')) }),
+      body: JSON.stringify({ question, ...getAiChatContext() }),
     });
     if (!body.answer || body.mode === "stub") {
       throw new Error("Мира сейчас недоступна. Попробуйте позже; сохранение запроса и отправка уведомления не подтверждены.");
