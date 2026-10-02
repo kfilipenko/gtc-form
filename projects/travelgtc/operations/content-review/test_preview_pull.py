@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
 
 spec = importlib.util.spec_from_file_location('preview_pull', Path(__file__).with_name('preview_pull.py'))
 p = importlib.util.module_from_spec(spec)
@@ -77,6 +79,83 @@ class PreviewTest(unittest.TestCase):
     def test_asset_absent_from_report_rejected(self):
         d = copy.deepcopy(self.data); d['files'][0]['sha256'] = p.digest(b'other')
         with self.assertRaises(ValueError): self.publish(d, content=b'other')
+
+    def process(self, data=None, fetch=None):
+        d = self.data if data is None else data
+        return p.process_bundle(d, p.digest(json.dumps(d).encode()), 'test-v1',
+                                self.exchange, self.private,
+                                fetch or (lambda _id, _asset, dest: dest.write_bytes(b'video')))
+
+    def test_manifest_rejection_is_visible_without_success_link(self):
+        self.data['source_manifest_sha256'] = 'd' * 64
+        result = self.process()
+        self.assertEqual(result['error_code'], 'MANIFEST_NOT_BOUND')
+        self.assertEqual(result['status'], 'REJECTED')
+        self.assertFalse(result['retryable'])
+        self.assertNotIn('url', result)
+        self.assertFalse((self.exchange / 'previews' / 'test-v1.json').exists())
+        self.assertEqual(p.read_json(self.exchange / 'preview-status' / 'test-v1.json'), result)
+
+    def test_primary_binding_rejection_visible(self):
+        self.data['files'][0]['sha256'] = p.digest(b'other')
+        self.assertEqual(self.process()['error_code'], 'PRIMARY_NOT_BOUND')
+
+    def test_report_race_recovers_and_replaces_status(self):
+        report = self.report_path.read_bytes()
+        self.report_path.unlink()
+        pending = self.process()
+        self.assertEqual(pending['status'], 'PENDING_REPORT')
+        self.assertTrue(pending['retryable'])
+        self.report_path.write_bytes(report)
+        result = self.process()
+        self.assertEqual(result['status'], 'PUBLISHED_INTERNAL_REVIEW')
+        self.assertEqual(result['url'], p.PAGE + '#test-test-v1')
+        self.assertEqual(self.process()['published_at'], result['published_at'])
+
+    def test_transient_transfer_retries_without_exception_leak(self):
+        def fail(*args):
+            raise OSError('private-path /secret-token-123')
+        result = self.process(fetch=fail)
+        self.assertEqual(result['status'], 'RETRY_PENDING')
+        self.assertNotIn('secret', json.dumps(result))
+        self.assertNotIn('url', result)
+        self.assertEqual(self.process()['status'], 'PUBLISHED_INTERNAL_REVIEW')
+
+    def test_malformed_metadata_is_reported(self):
+        result = self.process(data=[])
+        self.assertEqual(result['status'], 'REJECTED')
+        self.assertEqual(result['error_code'], 'BUNDLE_INVALID')
+        self.data['files'] = [None]
+        self.assertEqual(self.process()['status'], 'REJECTED')
+
+    def discover(self, root):
+        output = subprocess.check_output([sys.executable, '-c', p.metadata_script(root, self.exchange)], text=True)
+        return [json.loads(line) for line in output.splitlines()]
+
+    def test_rejected_bundle_does_not_starve_new_bundle_and_change_is_retried(self):
+        root = Path(self.temp.name) / 'outbox'; root.mkdir()
+        for name in ('a-invalid', 'b-invalid', 'c-ready'):
+            folder = root / name; folder.mkdir()
+            raw = json.dumps({'id': name})
+            (folder / 'preview.json').write_text(raw)
+            if name != 'c-ready':
+                p.atomic_json(self.exchange / 'preview-status' / (name + '.json'),
+                              {'status': 'REJECTED', 'preview_sha256': p.digest(raw.encode())})
+        self.assertEqual([e['id'] for e in self.discover(root)], ['c-ready'])
+        (root / 'a-invalid' / 'preview.json').write_text('{broken')
+        candidates = self.discover(root)
+        self.assertEqual([e['id'] for e in candidates], ['a-invalid', 'c-ready'])
+        self.assertIsNone(candidates[0]['data'])
+
+    def test_transient_attempts_do_not_starve_fresh_bundle(self):
+        root = Path(self.temp.name) / 'outbox'; root.mkdir()
+        for name in ('a-retry', 'b-retry', 'c-new'):
+            folder = root / name; folder.mkdir()
+            (folder / 'preview.json').write_text(json.dumps({'id': name}))
+            if name != 'c-new':
+                p.atomic_json(self.exchange / 'preview-status' / (name + '.json'),
+                              {'status': 'RETRY_PENDING', 'checked_at': '2026-10-02T08:00:00+00:00'})
+        self.assertEqual(self.discover(root)[0]['id'], 'c-new')
 
 if __name__ == '__main__':
     unittest.main()

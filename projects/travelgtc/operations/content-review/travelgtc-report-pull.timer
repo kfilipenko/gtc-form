@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect TravelGTC reports and private previews with a 30-second idle interval
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=travelgtc-report-pull.service
+[Install]
+WantedBy=timers.target

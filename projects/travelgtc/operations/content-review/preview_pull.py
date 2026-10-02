@@ -178,48 +178,103 @@ def publish(data, raw_hash, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asse
     return receipt
 
 
+# Constant, non-sensitive messages only: never export exception paths or provider output.
+ERRORS = {
+    'Source manifest absent from bound report': 'MANIFEST_NOT_BOUND',
+    'Primary artifact must be bound to report': 'PRIMARY_NOT_BOUND',
+    'Report binding invalid': 'REPORT_BINDING_INVALID',
+    'Transferred asset mismatch': 'ASSET_HASH_MISMATCH',
+    'Immutable preview conflict; use a new id': 'IMMUTABLE_PREVIEW_CONFLICT',
+    'Publication receipt conflict': 'RECEIPT_CONFLICT',
+}
+
+
+def process_bundle(data, raw_hash, preview_id, exchange=EXCHANGE, private=PRIVATE, fetch=fetch_asset):
+    if not isinstance(preview_id, str) or not ID.fullmatch(preview_id) or not SHA.fullmatch(raw_hash):
+        raise ValueError('Invalid transport envelope')
+    try:
+        if not isinstance(data, dict) or data.get('id') != preview_id:
+            raise ValueError('Invalid bundle metadata')
+        # Missing reports can be a normal race with the report pull, never a permanent rejection.
+        if re.fullmatch(r'r-[a-f0-9]{32}', str(data.get('receipt_id', ''))):
+            report_path = exchange / 'reports' / (data['receipt_id'] + '.json')
+            if not report_path.exists():
+                raise FileNotFoundError('Pending report')
+        result = publish(data, raw_hash, exchange, private, fetch)
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as exc:
+        message = str(exc)
+        if isinstance(exc, FileNotFoundError) and message == 'Pending report':
+            status, code, reason, retry = 'PENDING_REPORT', 'REPORT_NOT_IMPORTED', 'Waiting for report import', True
+        elif isinstance(exc, (OSError, subprocess.TimeoutExpired)) or message == 'Asset transfer failed':
+            status, code, reason, retry = 'RETRY_PENDING', 'IO_RETRY', 'Transfer or storage unavailable; retry scheduled', True
+        elif message in ('Invalid existing catalog', 'Gallery index needs archiving'):
+            status, code, reason, retry = 'RETRY_PENDING', 'GTC1_CATALOG_ERROR', 'GTC1 catalog needs operator attention', True
+        else:
+            status, code, reason, retry = 'REJECTED', ERRORS.get(message, 'BUNDLE_INVALID'), message if message in ERRORS else 'Bundle failed validation; inspect metadata and report binding', False
+        result = {'id': preview_id, 'task_id': TASK, 'project_id': '0040',
+                  'status': status, 'preview_sha256': raw_hash,
+                  'error_code': code, 'reason': reason, 'retryable': retry}
+    # No URL on failure. The immutable success receipt remains the publication authority.
+    result = {**result, 'checked_at': datetime.now(timezone.utc).isoformat()}
+    atomic_json(exchange / 'preview-status' / (preview_id + '.json'), result, 0o644)
+    return result
+
+
+def metadata_script(root=REMOTE_ROOT, mount='/mnt/gtc-docs/review/travelgtc-coordination'):
+    return f'''from pathlib import Path
+import json,hashlib,re
+root=Path({str(root)!r});mount=Path({str(mount)!r})
+if not root.exists():raise SystemExit(0)
+if root.resolve()!=root:raise SystemExit(2)
+sent=0
+# Oldest attempted bundles first so transient failures cannot starve new deliveries.
+def attempt(d):
+ try:return json.loads((mount/'preview-status'/(d.name+'.json')).read_text()).get('checked_at','')
+ except (ValueError,OSError,AttributeError):return ''
+for d in sorted(root.iterdir(),key=lambda d:(attempt(d),d.name)):
+ if not re.fullmatch(r'[a-z0-9][a-z0-9-]{{0,63}}',d.name) or d.is_symlink() or not d.is_dir():continue
+ p=d/'preview.json'
+ if p.is_symlink() or not p.is_file() or p.stat().st_size>98304:continue
+ raw=p.read_bytes();h=hashlib.sha256(raw).hexdigest()
+ try:
+  receipt=mount/'previews'/(d.name+'.json')
+  if receipt.is_file():
+   r=json.loads(receipt.read_text())
+   if r.get('preview_sha256')==h and r.get('status')=='PUBLISHED_INTERNAL_REVIEW':continue
+  state=mount/'preview-status'/(d.name+'.json')
+  if state.is_file():
+   r=json.loads(state.read_text())
+   if r.get('preview_sha256')==h and r.get('status')=='REJECTED':continue
+ except (ValueError,OSError,AttributeError):pass
+ try:data=json.loads(raw)
+ except ValueError:data=None
+ print(json.dumps({{'id':d.name,'data':data,'sha256':h}}));sent+=1
+ if sent>=2:break
+'''
+
+
 def main():
     lock = open(Path(__file__).with_suffix('.lock'), 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return
-    remote = f'''from pathlib import Path
-import json,hashlib,re
-root=Path({REMOTE_ROOT!r})
-if not root.exists():raise SystemExit(0)
-if root.resolve()!=root:raise SystemExit(2)
-sent=0
-for d in sorted(root.iterdir()):
- if not re.fullmatch(r'[a-z0-9][a-z0-9-]{{0,63}}',d.name) or d.is_symlink() or not d.is_dir():continue
- p=d/'preview.json'
- if p.is_symlink() or not p.is_file() or p.stat().st_size>98304:continue
- raw=p.read_bytes();h=hashlib.sha256(raw).hexdigest()
- receipt=Path('/mnt/gtc-docs/review/travelgtc-coordination/previews')/(d.name+'.json')
- try:
-  if receipt.is_file():
-   r=json.loads(receipt.read_text())
-   if r.get('preview_sha256')==h and r.get('status')=='PUBLISHED_INTERNAL_REVIEW':continue
-  data=json.loads(raw)
-  if data.get('id')!=d.name:continue
-  print(json.dumps({{'data':data,'sha256':h}}));sent+=1
-  if sent>=2:break
- except (ValueError,OSError):continue
-'''
     r = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-                        '-o', 'ConnectTimeout=10', HOST, 'python3 -c ' + shlex.quote(remote)],
+                        '-o', 'ConnectTimeout=10', HOST, 'python3 -c ' + shlex.quote(metadata_script())],
                        capture_output=True, text=True, timeout=20)
     if r.returncode:
         raise SystemExit('Preview metadata transport failed')
     ok = bad = 0
     for line in r.stdout.splitlines():
-        try:
-            entry = json.loads(line)
-            publish(entry['data'], entry['sha256'])
+        entry = json.loads(line)
+        result = process_bundle(entry['data'], entry['sha256'], entry['id'])
+        # Safe structured per-package log, no report bodies or secrets.
+        print(json.dumps({k: result[k] for k in ('id', 'status', 'error_code', 'reason', 'url') if k in result}), flush=True)
+        if result['status'] == 'PUBLISHED_INTERNAL_REVIEW':
             ok += 1
-        except (ValueError, OSError, KeyError, TypeError, subprocess.TimeoutExpired):
+        else:
             bad += 1
-    print(f'Previews published: {ok}; rejected: {bad}')
+    print(f'Previews published: {ok}; rejected or pending: {bad}')
     if bad:
         raise SystemExit(1)
 
