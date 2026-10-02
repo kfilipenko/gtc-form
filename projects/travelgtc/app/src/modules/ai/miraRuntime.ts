@@ -1,7 +1,7 @@
 import net from 'node:net';
 import {deliver,linkConsent,stopped,validateDraft,validateGrounding,discussionSubject} from './miraDelivery.js';
 import {miraLinks} from './miraLinks.js';
-import {registrationGate} from './guestChat.js';
+import {registrationGate,buildReferralGateContext} from './guestChat.js';
 import type {AzureFoundryAgentHistoryTurn as Turn} from './azureFoundryAgent.js';
 export type SiteResult={status:string;checked_at?:string;items?:{id:string;source_url:string}[]};
 export const needsLiveRead=(q:string)=>/(?:сейчас|сегодня|актуальн|свеж|мест|налич|главн|Santorini|Санторини|онлайн)/iu.test(q)&&/(?:поезд|событ|experience|налич|ссыл|главн|Santorini|Санторини|мест)/iu.test(q)&&!/(?:забронируй|оплати)/iu.test(q);
@@ -27,7 +27,7 @@ export async function askMira42(api:any,agentName:string,question:string,history
  const consent=linkConsent(question,history);const liveNeeded=needsLiveRead(question);
  const gate=registrationGate(question,'',completed);const allowed=gate.referralUrl;
  const registry={...miraLinks};const keyFor=(url:string|null)=>Object.keys(registry).find(k=>registry[k].url===url);
- const input:any[]=[{role:'user',content:'Служебный контекст приложения, не раскрывать: '+JSON.stringify({discussion_subject:discussionSubject(history,question),link_consent:consent,allowed_referral:keyFor(allowed)||null,history})+'\nСообщение посетителя: '+question}];
+ const input:any[]=[{role:'user',content:'Служебный контекст приложения, не раскрывать: '+JSON.stringify({guest_access_rule:buildReferralGateContext(completed),discussion_subject:discussionSubject(history,question),link_consent:consent,allowed_referral:keyFor(allowed)||null,history})+'\nСообщение посетителя: '+question}];
  let live:SiteResult|null=null;let readAttempted=false;
  const deadline=Date.now()+100000;
  for(let round=0;round<4&&Date.now()<deadline;round++){

@@ -6,8 +6,16 @@ import {GuestChatService,buildReferralGateContext} from '../src/modules/ai/guest
 import {classifyMiraIntent,contextualMiraQuestion} from '../src/modules/ai/miraIntent.js';
 import {travelHandoff} from '../src/modules/ai/miraTravelHandoff.js';
 import {BoundInvitationChat} from '../src/modules/ai/guestInvitations/chat.js';
+import {askMiraV6} from '../src/modules/ai/miraRuntimeV6.js';
+import {askMira42} from '../src/modules/ai/miraRuntime.js';
 const history=(questions:string[])=>questions.flatMap(content=>[{role:'user',content},{role:'assistant',content:'Уточните предпочтения.'}]);
 describe('Mira agreed chat fixes',()=>{
+ test.each([askMiraV6,askMira42])('model runtime receives the no-consent/no-signup rule',async ask=>{
+ let captured:any;const api={responses:{create:async(p:any)=>{captured=p;return {output:[],output_text:JSON.stringify({text:'Помогу разобраться.',question:null,links:[]})};}}};
+ await ask(api,'AI-TravelGTC','Напомни начало',[],0);
+ expect(captured.input[0].content).toContain('Не требуй согласия');
+ expect(captured.input[0].content).toContain('Не запрашивай имя, email, телефон');
+ });
  test('guest instructions require a verified link, not a TravelGTC signup or consent gate',()=>{
  const context=buildReferralGateContext(0);
  expect(context).toContain('Не требуй согласия');
