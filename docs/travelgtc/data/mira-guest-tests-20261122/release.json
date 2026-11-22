@@ -1,0 +1,28 @@
+{
+  "task_id": "TRAVELGTC-INTEGRATION-001",
+  "deployed_at_utc": "2026-11-22T15:14:26Z",
+  "deployed_at_owner_timezone": "2026-11-22 17:14:26 Asia/Jerusalem",
+  "source_commit": "a0a2dd7",
+  "live_commit": "789fe24",
+  "backup": "/var/backups/travelgtc-guest-tests-20261122T1515",
+  "migration": "006",
+  "installed_files_verified": 31,
+  "https_assets_verified": 6,
+  "unit_api_tests": 177,
+  "isolated_database_scenarios": 9,
+  "ui_checks": 6,
+  "live_smoke": {
+    "installed_smoke": "PASS",
+    "test_dialogues": 1,
+    "test_messages": 4,
+    "real_codes_issued": 0,
+    "model_calls": 0,
+    "customer_counts_unchanged": true,
+    "assignments": 0
+  },
+  "provider_status": "LOGIN_REQUIRED",
+  "real_issuance_verified": false,
+  "existing_contacts_reclassified": 0,
+  "test_url": "https://travelgtc.com/crm/mira-tests/test-chat/",
+  "crm_url": "https://travelgtc.com/crm/"
+}

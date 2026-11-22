@@ -28,3 +28,34 @@ Owner login recovery uses the existing GTC1 operator browser and `gtc-mira-onlin
 Apply migration 006 before restarting the updated application. Back up all changed source, compiled JS and both static copies. Restart only `travelgtc-api.service`, verify public health, authorized behavior in isolation and denial of anonymous CRM test access. Post-deployment synthetic smoke records must be marked `is_test=true` before any interaction.
 
 Rollback: restore backed-up runtime/static files and restart the API. Leave the additive classification columns/table/view and audit/test records in place; do not remove customer records, reset guest reservations or truncate the invitation pool. Git commits and deployment hashes are recorded in the release receipt.
+
+## Release receipt
+
+Published 2026-11-22 17:14:26 Asia/Jerusalem (15:14:26 UTC). [Receipt](release.json).
+Source commit `a0a2dd7`, installed source commit `789fe24`. Backup `/var/backups/travelgtc-guest-tests-20261122T1515`.
+All 31 installed file hashes and six HTTPS assets matched. API active; anonymous test API denied403. One explicit deployment test dialog with four messages is visible under the Test filter. Customer interaction totals and real invitation assignments unchanged; zero real allocations.
+
+- [CRM: customer/test/all filter](https://travelgtc.com/crm/)
+- [Admin test access](https://travelgtc.com/crm/mira-tests/test-chat/)
+- [Historical evaluation](https://travelgtc.com/crm/mira-tests/)
+
+Existing 15 contacts were not automatically marked as tests because verified attribution was absent. Admin may classify an identified test contact with a recorded reason; the control applies to all its records.
+
+## Remaining Owner login step (GTC1, not GTC-AGENT-01)
+
+The existing protected operator browser currently has Travel Advantage open. Preserve its encrypted state before opening MWR Life. At Owner's login time, an authorized operator runs:
+
+```sh
+sudo /opt/gtc-mira-browser/bin/control.py save-close
+sudo /opt/gtc-mira-browser/bin/control.py open mwrlife
+```
+
+Owner connects via the existing SSH tunnel/noVNC at `http://127.0.0.1:6091/vnc.html`. If needed, on Owner's computer: `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6091:127.0.0.1:6091 gtc1`. Credentials/CAPTCHA are entered by Owner; never shared in chat. After successful login, the operator verifies, saves and restores the original provider:
+
+```sh
+sudo /opt/gtc-mira-browser/bin/control.py verify-session
+sudo /opt/gtc-mira-browser/bin/control.py save-close
+sudo /opt/gtc-mira-browser/bin/control.py open traveladvantage
+```
+
+Only `AUTHENTICATED_UI_VERIFIED` establishes authenticated UI. Finally repeat the bounded voucher status check without allocation. Until then, do not report real issuance as restored. No operator window was switched during this release.
