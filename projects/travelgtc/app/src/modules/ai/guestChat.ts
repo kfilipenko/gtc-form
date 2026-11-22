@@ -1,3 +1,4 @@
+import {testInvitations} from './guestInvitations/testMode.js';
 import {redactInvitationText,type ChatInvitationService} from './guestInvitations/chat.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type pg from 'pg';
@@ -63,7 +64,7 @@ export class GuestChatService {
     finally { client.release(); }
   }
 
-  async start(): Promise<string> {
+  async start(testActor?: string): Promise<string> {
     const token = randomBytes(32).toString('hex');
     const client = await this.pool.connect();
     try {
@@ -71,6 +72,10 @@ export class GuestChatService {
       const contact = await client.query(`insert into travelgtc_contacts
         (display_name,primary_channel,primary_contact,consent_personal_data,consent_communication,consent_version,created_by,updated_by)
         values ('Гость Миры','site','anonymous',false,false,'mira-guest-notice-v2','ai_guest','ai_guest') returning id`);
+      if (testActor) {
+        await client.query("update travelgtc_contacts set is_test=true,test_reason='CRM isolated test access',display_name='Тест Миры' where id=$1", [contact.rows[0].id]);
+        await client.query("insert into travelgtc_test_classification_history(contact_id,is_test,reason,actor) values($1,true,'CRM isolated test access',$2)", [contact.rows[0].id,testActor]);
+      }
       const lead = await client.query(`insert into travelgtc_leads
         (contact_id,stage,declared_role,primary_interest,business_interest_level,source_channel,source_path,summary,created_by,updated_by)
         values ($1,'cold_contact','unsure','question','none','site','ai_chat','Гостевой диалог Миры','ai_guest','ai_guest') returning id`, [contact.rows[0].id]);
@@ -99,7 +104,8 @@ export class GuestChatService {
     try {
       await client.query('begin');
       await client.query("set local lock_timeout = '3s'");
-      const result = await client.query(`select g.* from travelgtc_mira_guest_sessions g
+      const result = await client.query(`select g.*,c.is_test from travelgtc_mira_guest_sessions g
+        join travelgtc_contacts c on c.id=g.contact_id
         join travelgtc_chat_cases cc on cc.lead_id=g.lead_id
         where g.token_hash=$1 and g.claimed_user_id is null and g.expires_at>now() and cc.status='active' for update of g`, [tokenHash(token)]);
       const guest = result.rows[0];
@@ -108,19 +114,20 @@ export class GuestChatService {
       const turns = await client.query(`select direction,body from travelgtc_interactions where lead_id=$1 and interaction_type='ai_chat' order by created_at desc,id desc limit 40`, [guest.lead_id]);
       const history = turns.rows.reverse().map(row => ({ role: row.direction === 'inbound' ? 'user' as const : 'assistant' as const, content: redactInvitationText(row.body) }));
       const resolvedQuestion=contextualMiraQuestion(question,history);
-      const personal=await this.invitations?.handle(resolvedQuestion,guest.contact_id);
+      const personal=await (guest.is_test?testInvitations:this.invitations)?.handle(resolvedQuestion,guest.contact_id);
       const raw = personal?personal.answer:await ask(`${buildReferralGateContext(guest.completed_turns)}\nСообщение пользователя: ${resolvedQuestion}`, history, {question:resolvedQuestion,completedTurns:guest.completed_turns});
-      const response = personal || registrationGate(resolvedQuestion, raw, guest.completed_turns);
+      const gated = personal || registrationGate(resolvedQuestion, raw, guest.completed_turns);
+      const response = guest.is_test ? {...gated,purchaseIntent:false} : gated;
       for (const [direction,body] of [['inbound',question],['outbound',response.answer]]) {
         await client.query(`insert into travelgtc_interactions (lead_id,contact_id,interaction_type,channel,direction,body,metadata_json,created_by,created_at)
           values ($1,$2,'ai_chat','site',$3,$4,$5,'ai_guest',clock_timestamp())`, [guest.lead_id,guest.contact_id,direction,body,
-          JSON.stringify({ source:'guest_ai_chat', entry, intent:response.intent, partner_registration_verified:false,
+          JSON.stringify({ source:'guest_ai_chat', is_test:!!guest.is_test, entry, intent:response.intent, partner_registration_verified:false,
             ...(direction === 'inbound' && guest.completed_turns === 0 ? { funnel_event:'conversation_started' } : {}) })]);
       }
       await client.query(`update travelgtc_mira_guest_sessions set completed_turns=completed_turns+1 where token_hash=$1`, [tokenHash(token)]);
       await client.query(`update travelgtc_leads set stage=$2, summary=$3, updated_at=now() where id=$1`,
         [guest.lead_id,response.purchaseIntent?'ready_to_subscribe':'cold_contact',`Гостевой чат: ${question.slice(0,220)}`]);
-      if (response.purchaseIntent) await client.query(`insert into travelgtc_tasks (lead_id,task_type,title,status,priority,created_by)
+      if (response.purchaseIntent && !guest.is_test) await client.query(`insert into travelgtc_tasks (lead_id,task_type,title,status,priority,created_by)
         select $1,'purchase_intent','Гость готов к партнёрской регистрации','open','high','ai_guest'
         where not exists (select 1 from travelgtc_tasks where lead_id=$1 and task_type='purchase_intent' and status in ('open','in_progress'))`, [guest.lead_id]);
       await client.query('commit');
@@ -134,10 +141,10 @@ export class GuestChatService {
     const client = await this.pool.connect();
     try {
       await client.query('begin');
-      const result = await client.query(`select g.* from travelgtc_mira_guest_sessions g join travelgtc_chat_cases cc on cc.lead_id=g.lead_id where g.token_hash=$1
+      const result = await client.query(`select g.*,c.is_test from travelgtc_mira_guest_sessions g join travelgtc_contacts c on c.id=g.contact_id join travelgtc_chat_cases cc on cc.lead_id=g.lead_id where g.token_hash=$1
         and g.claimed_user_id is null and g.expires_at>now() and cc.status='active' for update of g`, [tokenHash(token)]);
       const guest = result.rows[0];
-      if (!guest) { await client.query('commit'); return false; }
+      if (!guest || guest.is_test) { await client.query('commit'); return false; }
       await client.query(`update travelgtc_contacts set user_id=$2,display_name=$3,email=$4,phone=$5,
         primary_channel=$6,primary_contact=$7,updated_at=now() where id=$1`,
         [guest.contact_id,user.userId,user.displayName||user.email,user.email,user.phone||null,user.primaryChannel,

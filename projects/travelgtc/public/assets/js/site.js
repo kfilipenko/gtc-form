@@ -1513,6 +1513,8 @@ function initCrmPage() {
   const chatBulk = page.querySelector("[data-crm-chat-bulk]");
   const chatBulkAction = page.querySelector("[data-crm-chat-bulk-action]");
   const chatBulkApply = page.querySelector("[data-crm-chat-bulk-apply]");
+  const datasetField = page.querySelector('[data-crm-dataset]');
+  datasetField?.addEventListener('change', () => { selectedLeadId=null; if(detail)detail.hidden=true; if(empty)empty.hidden=false; loadCrmLeads(); });
   let selectedLeadId = new URLSearchParams(window.location.search).get("lead");
   let leads = [];
   const selectedChatLeadIds = new Set();
@@ -1531,7 +1533,7 @@ function initCrmPage() {
   async function loadCrmLeads() {
     setCrmStatus(status, "Загружаем заявки...", "pending");
     try {
-      const body = await requestApi("/api/travelgtc/v1/crm/leads", { method: "GET" });
+      const body = await requestApi(`/api/travelgtc/v1/crm/leads?dataset=${encodeURIComponent(datasetField?.value || "customer")}`, { method: "GET" });
       leads = body.leads || [];
       const availableChatIds = new Set(leads.filter(isMiraChatLead).map((lead) => lead.lead_id));
       selectedChatLeadIds.forEach((leadId) => {
@@ -1547,7 +1549,7 @@ function initCrmPage() {
       if (selectedLeadId && leads.some((lead) => lead.lead_id === selectedLeadId)) {
         await openLead(selectedLeadId);
       } else {
-        setCrmStatus(status, `Загружено заявок: ${leads.length}`, "success");
+        setCrmStatus(status, `Загружено заявок: ${leads.length}. Категория: ${datasetField?.selectedOptions[0]?.textContent || "Клиентские"}`, "success");
       }
     } catch (error) {
       if (workspace) workspace.hidden = true;
@@ -1571,6 +1573,20 @@ function initCrmPage() {
           onStageChange: updateLeadStage,
           onNoteSubmit: addLeadNote,
         });
+        const label=document.createElement('p');
+        label.textContent=body.lead.is_test?'ТЕСТ — исключён из клиентской аналитики.':'Клиентская запись.';
+        detail.prepend(label);
+        if(authState.canManageChats){
+          const form=document.createElement('form');
+          const reason=document.createElement('input');reason.placeholder='Причина изменения категории';reason.required=true;reason.minLength=5;reason.maxLength=300;reason.setAttribute('aria-label','Причина классификации');
+          const button=document.createElement('button');button.className='button ghost small';button.textContent=body.lead.is_test?'Вернуть контакт в клиентские':'Отметить контакт как тестовый';
+          form.append(reason,button);detail.prepend(form);
+          form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;
+            try{await requestApi(`/api/travelgtc/v1/crm/customers/${encodeURIComponent(body.lead.contact_id)}/test-classification`,{method:'PATCH',body:JSON.stringify({is_test:!body.lead.is_test,reason:reason.value})});
+              selectedLeadId=null;detail.hidden=true;if(empty)empty.hidden=false;await loadCrmLeads();
+            }catch(error){setCrmStatus(status,error.message,'error');}finally{button.disabled=false;}
+          });
+        }
       }
       list?.querySelectorAll("[data-crm-lead]").forEach((button) => {
         button.classList.toggle("active", button.dataset.crmLead === leadId);
@@ -1820,7 +1836,7 @@ function renderCrmLeadList(container, leads, selectedLeadId, onOpen, options = {
     button.dataset.crmLead = lead.lead_id;
     button.classList.toggle("active", lead.lead_id === selectedLeadId);
     button.innerHTML = `
-      <span><strong>${escapeHtml(lead.display_name || "Без имени")}</strong><small>${escapeHtml(formatCrmDate(lead.created_at))}</small></span>
+      <span><strong>${lead.is_test ? "[ТЕСТ] " : ""}${escapeHtml(lead.display_name || "Без имени")}</strong><small>${escapeHtml(formatCrmDate(lead.created_at))}</small></span>
       <span>${escapeHtml(crmInterestLabel(lead.primary_interest))}</span>
       <span class="crm-stage">${escapeHtml(isMiraChatLead(lead) ? `${crmStageLabel(lead.stage)} · Мира: ${crmChatStatusLabel(lead.chat_status || "active")}` : crmStageLabel(lead.stage))}</span>
     `;
@@ -1835,7 +1851,7 @@ function renderCrmLeadDetail(container, lead, interactions, actions) {
     <div class="crm-detail-head">
       <div>
         <p class="eyebrow dark">Заявка</p>
-        <h2>${escapeHtml(lead.display_name || "Без имени")}</h2>
+        <h2>${lead.is_test ? "[ТЕСТ] " : ""}${escapeHtml(lead.display_name || "Без имени")}</h2>
       </div>
       <select data-crm-stage-select>
         ${crmStageOptions(lead.stage)}

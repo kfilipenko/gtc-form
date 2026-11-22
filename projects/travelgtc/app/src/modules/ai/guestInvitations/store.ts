@@ -2,7 +2,7 @@ import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes,random
 import type pg from 'pg';
 export type Invitation={landingUrl:string;code:string};
 export type Observation={status:'available'|'redeemed'|'expired'|'unknown';checkedAt:string};
-export type Allocation={status:'assigned';invitation:Invitation;reused:boolean;checkedAt:string}|{status:'disabled'|'empty'|'unavailable'|'expired'|'already_redeemed'};
+export type Allocation={status:'assigned';invitation:Invitation;reused:boolean;checkedAt:string}|{status:'disabled'|'empty'|'unavailable'|'expired'|'already_redeemed'|'not_assigned'};
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 // Only trusted application identity is accepted here, never an LLM-supplied recipient.
 export const recipientKey=(kind:'guest'|'account'|'contact',serverIdentity:string)=>{
@@ -27,7 +27,7 @@ export class InvitationStore{
    await c.query('commit');
   }catch{await c.query('rollback');throw Error('IMPORT_FAILED');}finally{c.release();}
  }
- async allocate(recipient:string,replaceRedeemed=false):Promise<Allocation>{
+ async allocate(recipient:string,replaceRedeemed=false,existingOnly=false):Promise<Allocation>{
   if(!this.enabled)return {status:'disabled'};
   if(!/^[a-f0-9]{64}$/.test(recipient))throw Error('INVALID_RECIPIENT');
   const c=await this.pool.connect();try{
@@ -35,6 +35,7 @@ export class InvitationStore{
    await c.query('select pg_advisory_xact_lock(739191050)');
    await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[recipient]);
    const prior=await c.query('select p.* from mira_invitation_assignments a join mira_invitation_pool p on p.id=a.invitation_id where a.recipient_key=$1 for update of p',[recipient]);
+   if(existingOnly&&!prior.rows[0]){await c.query('commit');return {status:'not_assigned'};}
    let reused=!!prior.rows[0];
    for(let attempt=0;attempt<5;attempt++){let row=prior.rows[0];
    if(!row){const available=await c.query("select * from mira_invitation_pool where state='available' and validity_confirmed and (expires_at is null or expires_at>now()) order by ordinal limit 1 for update skip locked");row=available.rows[0];}

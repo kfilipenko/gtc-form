@@ -186,7 +186,7 @@ describe('TravelGTC public lead API', () => {
     expect(second.json().error.code).toBe('rate_limited');
   });
 
-  test('requires a TravelGTC session before a Mira conversation can start', async () => {
+  test('reports guest chat unavailable when the feature is disabled, without demanding signup', async () => {
     const { app } = await makeApp();
     const response = await app.inject({
       method: 'POST',
@@ -195,11 +195,11 @@ describe('TravelGTC public lead API', () => {
     });
     await app.close();
 
-    expect(response.statusCode).toBe(401);
+    expect(response.statusCode).toBe(503);
     expect(response.json()).toMatchObject({
       ok: false,
       error: {
-        code: 'authentication_required',
+        code: 'guest_chat_unavailable',
       },
     });
   });

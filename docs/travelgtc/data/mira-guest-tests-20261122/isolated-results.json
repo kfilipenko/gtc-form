@@ -1,0 +1,17 @@
+{
+  "passed": 9,
+  "checks": [
+    "repeat without assignment neither observes nor allocates",
+    "concurrent repeats/lost response preserve same code and original reservation",
+    "unverified/redeemed/expired repeat never creates another assignment",
+    "parallel recipients remain isolated",
+    "aged recycling retains history; former recipient cannot retrieve reassigned code",
+    "guest request and contextual repeat bypass model and return actual ledger assignment",
+    "admin-only isolated test access; CSRF denied; no real invitation service call",
+    "all three CRM lists and reporting view exclude test interactions by default",
+    "classification reversible and audited; test endpoint rejects customer session"
+  ],
+  "real_codes_used": false,
+  "model_calls": 0,
+  "database": "isolated PostgreSQL Unix socket"
+}

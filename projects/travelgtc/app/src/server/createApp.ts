@@ -1,3 +1,4 @@
+import {testInvitations} from '../modules/ai/guestInvitations/testMode.js';
 import {registerMiraPublic} from './miraPublic.js';
 import { registerContentReview } from './contentReview.js';
 import {redactInvitationText,type ChatInvitationService} from '../modules/ai/guestInvitations/chat.js';
@@ -228,7 +229,8 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
       const completedTurns = history.filter(turn => turn.role === 'assistant').length;
       const agentQuestion = `${buildReferralGateContext(completedTurns)}\n${buildAccountAiAgentQuestion(question, session.user, chatInput.context)}`;
       const resolvedQuestion=contextualMiraQuestion(question,history);
-      const personal=contactId?await invitationService?.handle(resolvedQuestion,contactId):null;
+      const testContact=contactId&&crmPool?(await crmPool.query('select is_test from travelgtc_contacts where id=$1::uuid',[contactId])).rows[0]?.is_test:false;
+      const personal=contactId?await (testContact?testInvitations:invitationService)?.handle(resolvedQuestion,contactId):null;
       const rawAnswer = personal?personal.answer:azureAgent ? await azureAgent.ask(agentQuestion, history.map(t=>({...t,content:redactInvitationText(t.content)})), undefined, {question:resolvedQuestion, completedTurns}) : buildMiraFallbackAnswer(resolvedQuestion);
       const gated = personal || registrationGate(resolvedQuestion, rawAnswer, completedTurns);
       const purchaseIntent = gated.purchaseIntent;
@@ -246,7 +248,7 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
           agent: config.azureAiAgentName,
           context: chatInput.context,
         });
-        if (purchaseIntent) {
+        if (purchaseIntent && !testContact) {
           await markAiPurchaseIntent(crmPool, {
             userId: session.user.userId,
             leadId,
@@ -400,12 +402,49 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
       : ['http://localhost', 'http://127.0.0.1'],
   });
 
+  app.post('/api/travelgtc/v1/crm/mira-test/session', async (request,reply) => {
+    reply.header('Cache-Control','private, no-store');
+    try {
+      const session=await requireCrmAdmin(request,config,authStore);
+      requireGuestOrigin(request);
+      if(request.headers['sec-fetch-site']==='cross-site')throw new AuthRequiredError();
+      limiter.check(`${session.user.userId}:mira-test-start`);
+      if(!guestChat)throw new GuestChatError(503,'Тестовый чат недоступен.');
+      const token=await guestChat.start(`crm_test:${session.user.userId}`);
+      reply.header('Set-Cookie',serializeCookie('gtc_mira_test',token,{maxAgeSeconds:3600,secure:config.authSecureCookies}));
+      return {ok:true,is_test:true};
+    } catch(error) { return sendCrmError(error,request,reply); }
+  });
+  app.post('/api/travelgtc/v1/crm/mira-test/chat', async (request,reply) => {
+    reply.header('Cache-Control','private, no-store');
+    try {
+      const session=await requireCrmAdmin(request,config,authStore);
+      requireGuestOrigin(request);
+      if(request.headers['sec-fetch-site']==='cross-site')throw new AuthRequiredError();
+      limiter.check(`${session.user.userId}:mira-test-chat`);
+      const token=parseCookieValue(request.headers.cookie,'gtc_mira_test');
+      if(!guestChat||!token||!crmPool)throw new GuestChatError(410,'Начните тестовый диалог.');
+      // Test cookie can never select a customer session, even if replaced manually.
+      const {createHash}=await import('node:crypto');
+      const found=await crmPool.query(`select 1 from travelgtc_mira_guest_sessions g join travelgtc_contacts c on c.id=g.contact_id
+        where g.token_hash=$1 and c.is_test=true and exists(select 1 from travelgtc_test_classification_history h where h.contact_id=c.id and h.actor=$2)`,
+        [createHash('sha256').update(token).digest('hex'),`crm_test:${session.user.userId}`]);
+      if(!found.rowCount)throw new AuthRequiredError();
+      const input=validateAiChatInput(request.body);
+      const result=await guestChat.reply(token,input.question,async(q,history,runtime)=>azureAgent?azureAgent.ask(q,history,undefined,runtime):buildMiraFallbackAnswer(runtime.question));
+      return {ok:true,is_test:true,answer:result.answer};
+    } catch(error) { return sendCrmError(error,request,reply); }
+  });
+
   app.get('/api/travelgtc/v1/crm/mira-evaluation', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     try {
       await requireCrmTeamMember(request, config, authStore);
       const report = JSON.parse(await readFile(evaluationReportPath, 'utf8'));
-      return reply.send({ ok: true, report });
+      return reply.send({ ok: true, report, evidence: {
+        kind:'historical_synthetic_evaluation', live_customer_incident:false,
+        notice:'Исторические учебные диалоги. Отметки оценивания сохранены на дату прогона; они не подтверждают текущее состояние Миры или выдачу настоящих приглашений.'
+      } });
     } catch (error) {
       return sendCrmError(error, request, reply);
     }
@@ -438,8 +477,9 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
         return reply.send({ ok: true, leads: [] });
       }
 
+      const dataset = crmDataset(request.query);
       const result = await crmPool.query(
-        `select l.id::text as lead_id, l.created_at::text, l.stage, l.primary_interest, l.declared_role,
+        `select c.is_test, c.id::text as contact_id, l.id::text as lead_id, l.created_at::text, l.stage, l.primary_interest, l.declared_role,
                 l.business_interest_level, l.source_path, l.recommended_next_step, l.summary,
                 c.display_name, c.primary_channel, c.primary_contact, c.email, c.phone,
                 i.body as last_message, cc.status as chat_status
@@ -453,8 +493,9 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
            order by created_at desc
            limit 1
          ) i on true
+         where ($1::text='all' or c.is_test=($1::text='test'))
          order by l.created_at desc
-         limit 100`,
+         limit 100`, [dataset],
       );
 
       return reply.send({ ok: true, leads: result.rows });
@@ -472,7 +513,7 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
 
       const leadId = crmLeadIdParam(request.params);
       const leadResult = await crmPool.query(
-        `select l.id::text as lead_id, l.created_at::text, l.updated_at::text, l.stage, l.primary_interest,
+        `select c.is_test, l.id::text as lead_id, l.created_at::text, l.updated_at::text, l.stage, l.primary_interest,
                 l.declared_role, l.business_interest_level, l.source_path, l.recommended_next_step, l.summary,
                 c.id::text as contact_id, c.display_name, c.primary_channel, c.primary_contact, c.email, c.phone,
                 t.format, t.destination, t.approx_dates, t.audience_type, t.estimated_group_size,
@@ -512,8 +553,9 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
       }
 
       const search = crmCustomerSearchParam(request.query);
+      const dataset = crmDataset(request.query);
       const result = await crmPool.query(
-        `select c.id::text as contact_id, c.display_name, coalesce(u.email, c.email) as email,
+        `select c.is_test, c.id::text as contact_id, c.display_name, coalesce(u.email, c.email) as email,
                 coalesce(u.phone, c.phone) as phone, coalesce(u.primary_channel, c.primary_channel) as primary_channel,
                 coalesce(p.relationship_status, 'new') as relationship_status, p.assigned_to,
                 coalesce(p.updated_at, c.updated_at)::text as updated_at,
@@ -522,15 +564,15 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
          left join travelgtc_identity.users u on u.user_id = c.user_id
          left join travelgtc_customer_profiles p on p.contact_id = c.id
          left join travelgtc_leads l on l.contact_id = c.id
-         where $1 = ''
+         where ($2::text='all' or c.is_test=($2::text='test')) and ($1 = ''
             or c.display_name ilike '%' || $1 || '%'
             or coalesce(u.email, c.email, '') ilike '%' || $1 || '%'
-            or coalesce(u.phone, c.phone, '') ilike '%' || $1 || '%'
+            or coalesce(u.phone, c.phone, '') ilike '%' || $1 || '%')
          group by c.id, c.display_name, c.email, c.phone, c.primary_channel, u.email, u.phone, u.primary_channel,
                   p.relationship_status, p.assigned_to, p.updated_at, c.updated_at
          order by max(l.created_at) desc nulls last, coalesce(p.updated_at, c.updated_at) desc
          limit 100`,
-        [search],
+        [search,dataset],
       );
 
       return reply.send({ ok: true, customers: result.rows });
@@ -548,7 +590,7 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
 
       const contactId = crmContactIdParam(request.params);
       const customerResult = await crmPool.query(
-        `select c.id::text as contact_id, c.user_id::text as user_id, c.display_name, c.email as contact_email,
+        `select c.is_test,c.test_reason,c.id::text as contact_id, c.user_id::text as user_id, c.display_name, c.email as contact_email,
                 c.phone as contact_phone, c.primary_channel as contact_primary_channel, c.created_at::text as contact_created_at,
                 u.email as registration_email, u.phone as registration_phone, u.primary_channel as registration_primary_channel,
                 u.account_status, u.email_verified_at::text, u.created_at::text as registered_at,
@@ -663,8 +705,9 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
       await requireCrmAdmin(request, config, authStore);
       if (!crmPool) return reply.send({ ok: true, chats: [] });
       const status = crmChatStatusParam(request.query);
+      const dataset = crmDataset(request.query);
       const result = await crmPool.query(
-        `select cc.lead_id::text as lead_id, cc.contact_id::text as contact_id, cc.status,
+        `select c.is_test,cc.lead_id::text as lead_id, cc.contact_id::text as contact_id, cc.status,
                 cc.created_at::text, cc.updated_at::text,
                 c.display_name, coalesce(u.email, c.email) as email,
                 count(i.id)::int as message_count,
@@ -674,16 +717,38 @@ export async function createTravelGtcApp({ config, store, authStore, invitationS
          join travelgtc_contacts c on c.id = cc.contact_id
          left join travelgtc_identity.users u on u.user_id = c.user_id
          left join travelgtc_interactions i on i.lead_id = cc.lead_id and i.interaction_type = 'ai_chat'
-         where ($1::text = 'all' or cc.status = $1::text)
-         group by cc.lead_id, cc.contact_id, cc.status, cc.created_at, cc.updated_at, c.display_name, u.email, c.email
+         where ($1::text = 'all' or cc.status = $1::text) and ($2::text='all' or c.is_test=($2::text='test'))
+         group by c.is_test,cc.lead_id, cc.contact_id, cc.status, cc.created_at, cc.updated_at, c.display_name, u.email, c.email
          order by max(i.created_at) desc nulls last, cc.updated_at desc
          limit 200`,
-        [status],
+        [status,dataset],
       );
       return reply.send({ ok: true, chats: result.rows });
     } catch (error) {
       return sendCrmError(error, request, reply);
     }
+  });
+
+  app.patch('/api/travelgtc/v1/crm/customers/:contactId/test-classification', async(request,reply)=>{
+    let client:pg.PoolClient|undefined;
+    try {
+      const session=await requireCrmAdmin(request,config,authStore);
+      requireGuestOrigin(request);
+      if(request.headers['sec-fetch-site']==='cross-site')throw new AuthRequiredError();
+      if(!crmPool)throw new GuestChatError(503,'CRM недоступна.');
+      const id=crmContactIdParam(request.params);
+      const b=request.body as {is_test?:unknown;reason?:unknown};
+      if(typeof b?.is_test!=='boolean'||typeof b.reason!=='string'||b.reason.trim().length<5||b.reason.length>300)
+        throw new AuthValidationError({reason:'Укажите причину классификации (5–300 символов).'});
+      client=await crmPool.connect();await client.query('begin');
+      const result=await client.query(`update travelgtc_contacts set is_test=$2,test_reason=$3,updated_at=now(),updated_by=$4
+        where id=$1::uuid returning id::text,is_test`,[id,b.is_test,b.reason.trim(),`crm_admin:${session.user.userId}`]);
+      if(!result.rowCount){await client.query('rollback');return reply.code(404).send({ok:false});}
+      await client.query('insert into travelgtc_test_classification_history(contact_id,is_test,reason,actor) values($1,$2,$3,$4)',
+        [id,b.is_test,b.reason.trim(),`crm_admin:${session.user.userId}`]);
+      await client.query('commit');return {ok:true,contact:result.rows[0]};
+    }catch(error){if(client)await client.query('rollback').catch(()=>{});return sendCrmError(error,request,reply);}
+    finally{client?.release();}
   });
 
   app.patch('/api/travelgtc/v1/crm/chats/:leadId', async (request, reply) => {
@@ -1799,6 +1864,7 @@ function crmPhoneForLink(value: string): string {
 }
 
 function sendCrmError(error: unknown, request: FastifyRequest, reply: FastifyReply) {
+  if(error instanceof GuestChatError)return reply.code(error.statusCode).send({ok:false,error:{code:'crm_test_error',message:error.message}});
   if (error instanceof AuthRequiredError) {
     return reply.code(403).send({
       ok: false,
@@ -1934,4 +2000,10 @@ function sendKnownError(error: unknown, request: FastifyRequest, reply: FastifyR
       message: 'Internal server error.',
     },
   });
+}
+
+function crmDataset(query: unknown): 'customer'|'test'|'all' {
+  const value=(query as Record<string,unknown>|undefined)?.dataset ?? 'customer';
+  if(value!=='customer'&&value!=='test'&&value!=='all')throw new AuthValidationError({dataset:'Invalid dataset.'});
+  return value;
 }
