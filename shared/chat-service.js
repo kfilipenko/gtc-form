@@ -238,18 +238,23 @@ async function fetchSubscriptionSnapshot(gtcUserId) {
   if (!gtcUserId) {
     throw new Error('chatService.fetchSubscriptionSnapshot requires gtcUserId');
   }
-  const body = {
-    mode: 'subscription_status',
-    gtc_user_id: gtcUserId
-  };
-  const response = await callChatApi(body);
-  const subscriptionActive = deriveSubscriptionActive(response);
+  const http = await fetch('/auth/status', {
+    credentials: 'include', cache: 'no-store', redirect: 'error',
+    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
+  });
+  if (!http.ok) throw new Error(`subscription_status_${http.status}`);
+  const response = await http.json();
+  if (String(response?.gtc_user_id) !== String(gtcUserId)) throw new Error('subscription_owner_mismatch');
+  const known = typeof response?.subscription_active === 'boolean';
+  const subscriptionActive = known ? response.subscription_active === true : null;
   return {
     subscriptionActive,
-    subscriptionStatus: response?.subscription_status || null,
-    subscriptionEnd: response?.subscription_end || null,
+    subscriptionKnown: known,
+    subscriptionStatus: subscriptionActive ? response.subscription?.status || null : null,
+    subscriptionEnd: subscriptionActive ? response.subscription?.current_period_end || null : null,
     checkedAt: response?.checked_at || null,
-    snapshot: response?.subscription || null
+    renewal: response?.renewal || null,
+    snapshot: subscriptionActive ? response.subscription || null : null
   };
 }
 

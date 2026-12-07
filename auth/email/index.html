@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>GTC Email Sign-in</title>
   <style>
+    *{box-sizing:border-box}
+    .wrap{min-width:0}
+    .msg{overflow-wrap:anywhere}
+    #regPassword{min-width:0}
+    #regGen,#regToggle{width:auto;flex:none;margin-top:0}
+    @media(max-width:480px){.wrap{padding:20px 14px}#stepRegister>div[style]{flex-wrap:wrap}#regPassword{flex-basis:100%!important}}
     body{margin:0;font-family:system-ui,Segoe UI,Roboto,Ubuntu,Arial,sans-serif;background:#fff;color:#111;display:grid;place-items:center;min-height:100vh}
     .wrap{width:min(520px,92vw);padding:28px 22px;border-radius:14px;border:1px solid #eee;box-shadow:0 8px 24px rgba(0,0,0,.06)}
     h1{font-size:1.5rem;margin:.2rem 0 1rem;text-align:center}
@@ -22,16 +28,16 @@
 
     <!-- Step 1: enter email -->
     <section id="stepEmail">
-      <label>Email</label>
-      <input id="email" type="email" placeholder="you@example.com" required />
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" placeholder="you@example.com" required />
       <button id="btnEmail">Continue</button>
     </section>
 
     <!-- Step 2a: login -->
     <section id="stepLogin" hidden>
       <div class="msg" id="loginHint"></div>
-      <label>Password</label>
-      <input id="loginPassword" type="password" placeholder="••••••••" required />
+      <label for="loginPassword">Password</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="••••••••" required />
       <button id="btnLogin">Sign in</button>
       <div class="links">
         <a href="#" id="backToEmail1">Use another email</a>
@@ -43,7 +49,7 @@
     <!-- Step 2b: register -->
     <section id="stepRegister" hidden>
       <div class="msg">Create a password for <span id="regEmail"></span></div>
-      <label>Password</label>
+      <label for="regPassword">Password</label>
       <div style="display:flex; gap:8px; align-items:center">
         <input id="regPassword" name="new-password" type="password" autocomplete="new-password" placeholder="At least 8 characters, 1 uppercase" required style="flex:1" />
         <button id="regGen" type="button" title="Generate">Generate</button>
@@ -58,29 +64,16 @@
     </section>
 
 
-    <div class="msg" id="msg"></div>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
     <div class="links"><a href="/auth/">Back to Auth</a></div>
   </main>
-  <script>
+  <script type="module">
+    import { checkEmail, login, register, safeAuthNext } from '/shared/auth.js';
     const $ = (s)=>document.querySelector(s);
     const urlParams = new URLSearchParams(location.search);
-    function safeNext(n){
-      if (!n) return '/user/';
-      try {
-        const u = new URL(n, location.origin);
-        // Разрешаем только переходы в пределах текущего домена
-        if (u.origin !== location.origin) return '/user/';
-        return u.pathname + (u.search||'') + (u.hash||'');
-      } catch { return '/user/'; }
-    }
-  const nextUrl = safeNext(urlParams.get('next'));
+  const nextUrl = safeAuthNext(urlParams.get('next'));
   const hasNext = !!urlParams.get('next');
   const show = (id)=>{ ['#stepEmail','#stepLogin','#stepRegister'].forEach(sel => $(sel).hidden = (sel !== id)); };
-    const api = async (p, body)=>{
-      const r = await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const j = await r.json().catch(()=>({ error: 'bad_json' }));
-      j._status = r.status; return j;
-    }
 
     let currentEmail = '';
     const msg = $('#msg');
@@ -97,11 +90,15 @@
 
     // Step 1: Email check
     $('#btnEmail').addEventListener('click', async ()=>{
+      if ($('#btnEmail').disabled) return;
       msg.textContent = '';
       currentEmail = $('#email').value.trim().toLowerCase();
-      if (!currentEmail){ msg.textContent = 'Please enter email'; return; }
-      const chk = await api('/auth/check_email', { email: currentEmail });
+      if (!$('#email').reportValidity()) return;
+      $('#btnEmail').disabled = true;
+      const chk = await checkEmail(currentEmail);
+      $('#btnEmail').disabled = false;
       if (chk?.error){ msg.textContent = 'Error: ' + chk.error; return; }
+      if (typeof chk.exists !== 'boolean') { msg.textContent = 'Account check unavailable. Please try again.'; return; }
       if (chk.exists){
         $('#loginHint').textContent = 'Enter password for ' + currentEmail;
         show('#stepLogin');
@@ -125,7 +122,8 @@
       const password = $('#loginPassword').value;
       if (!password){ msg.textContent = 'Enter password'; return; }
       loginSending = true; btnLogin.disabled = true; const oldTxt = btnLogin.textContent; btnLogin.textContent = 'Signing in…';
-      const resp = await api('/auth/login', { email: currentEmail, password });
+      const resp = await login(currentEmail, password);
+      loginSending = false; btnLogin.disabled = false; btnLogin.textContent = oldTxt;
       if (!resp || resp.error){
         if (resp?._status === 403 && resp.error === 'email_not_verified'){
           // Сохраним email и отправим на страницу верификации
@@ -145,7 +143,6 @@
         } else {
           msg.textContent = 'Error: ' + (resp?.error || 'unknown');
         }
-        btnLogin.textContent = oldTxt; // оставим disabled=true, чтобы не было дублей
         return;
       }
       // Если указан next в URL — уважаем его, иначе ведём на оплату с gtc_user_id
@@ -167,7 +164,8 @@
         return;
       }
       regSending = true; const btnR = $('#btnRegister'); btnR.disabled = true; const old = btnR.textContent; btnR.textContent = 'Creating…';
-      const resp = await api('/auth/register', { email: currentEmail, password });
+      const resp = await register({ email: currentEmail, password });
+      regSending = false; btnR.disabled = false; btnR.textContent = old;
       if (!resp || resp.error){
         if (resp?._status === 409 && resp.error === 'email_exists'){
           // Race: email was created meanwhile → go to login
@@ -176,7 +174,6 @@
           return;
         }
         msg.textContent = 'Error: ' + (resp?.error || 'unknown');
-        btnR.textContent = old; // оставляем disabled=true, чтобы не было повторов
         return;
       }
   // Зарегистрирован → сохраним email и направим на страницу подтверждения
@@ -209,9 +206,17 @@
         const lower = 'abcdefghijkmnopqrstuvwxyz';
         const digits = '23456789';
         const special = '!@#$%^&*()-_=+[]{}';
-        function pick(s,n){ let o=''; for(let i=0;i<n;i++){ o+= s[Math.floor(Math.random()*s.length)]; } return o; }
+        function randomIndex(length){
+          const value = new Uint32Array(1);
+          const limit = Math.floor(0x100000000 / length) * length;
+          do { crypto.getRandomValues(value); } while(value[0] >= limit);
+          return value[0] % length;
+        }
+        function pick(s,n){ let o=''; for(let i=0;i<n;i++){ o+= s[randomIndex(s.length)]; } return o; }
         let pwd = pick(upper,2) + pick(lower,6) + pick(digits,2) + pick(special,2);
-        return pwd.split('').sort(()=>Math.random()-0.5).join('');
+        const chars = pwd.split('');
+        for(let i=chars.length-1;i>0;i--){ const j=randomIndex(i+1); [chars[i],chars[j]]=[chars[j],chars[i]]; }
+        return chars.join('');
       }
       document.getElementById('regGen').addEventListener('click', ()=>{
         const p = genPassword();
@@ -224,6 +229,12 @@
         document.getElementById('regToggle').textContent = input.type === 'password' ? 'Show' : 'Hide';
       });
     })();
+
+    for (const [input, button] of [['email','btnEmail'],['loginPassword','btnLogin'],['regPassword','btnRegister']]) {
+      document.getElementById(input).addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); document.getElementById(button).click(); }
+      });
+    }
 
     // Removed queued verification UI and resend logic
   </script>

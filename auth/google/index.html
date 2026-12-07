@@ -85,7 +85,7 @@
           if (!credential) return;
           const r = await fetch('/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ google_credential: credential }) });
           const j = await r.json();
-          if (j && !j.error) {
+          if (r.ok && j && !j.error && /^[1-9][0-9]*$/.test(String(j.gtc_user_id))) {
             try{
               if (j.email) localStorage.setItem('email', j.email);
               if (j.gtc_user_id) localStorage.setItem('gtc_user_id', String(j.gtc_user_id));
@@ -94,23 +94,17 @@
             }catch(e){}
             const params = new URLSearchParams(location.search);
             const rawNext = params.get('next');
-            const hasNext = !!rawNext;
             function safeNext(n){
               if (!n) return '/user/';
               try {
                 const u = new URL(n, location.origin);
-                if (u.origin !== location.origin) return '/user/';
+                if (u.origin !== location.origin || !/^\/(user|chat)(\/|$)/.test(u.pathname)) return '/user/';
                 return u.pathname + (u.search||'') + (u.hash||'');
               } catch {
                 return '/user/';
               }
             }
             const nextUrl = safeNext(rawNext);
-            if (!hasNext && j?.gtc_user_id){
-              const gid = String(j.gtc_user_id);
-              const billingUrl = `https://pay.gtstor.com/payment.php?user_id=${encodeURIComponent(gid)}`;
-              window.open(billingUrl, '_blank', 'noopener');
-            }
             window.location.href = nextUrl;
           } else {
             alert('Google sign-in error: ' + (j?.error || 'unknown'));

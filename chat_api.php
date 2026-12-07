@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/chat/lib/chat_bootstrap.php';
+require_once __DIR__ . '/chat/lib/chat_access.php';
 
 const N8N_WEBHOOK_URL = 'https://agent.gtstor.com/webhook/chat';
 const CHAT_JOURNAL_FILE = __DIR__ . '/chat_transactions.log';
@@ -124,7 +125,10 @@ function touch_chat(string $chatId): void {
 
 function decode_payload(): array {
     assert_post_json();
-    $rawBody = file_get_contents('php://input') ?: '';
+    $rawBody = file_get_contents('php://input', false, null, 0, 65537) ?: '';
+    if (strlen($rawBody) > 65536) {
+        respond_error(413, 'request_too_large', 'Request exceeds the chat limit.');
+    }
     $payload = json_decode($rawBody, true);
     if (!is_array($payload)) {
         respond_error(400, 'bad_request', 'Invalid JSON payload.');
@@ -1054,11 +1058,13 @@ function handle_messages(array $payload): void {
 
 function main(): void {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        require_chat_access($_GET);
         handle_get_mode();
         return;
     }
 
     $payload = decode_payload();
+    require_chat_access($payload);
     $modeRaw = strtolower(trim((string)($payload['mode'] ?? '')));
     $modeRaw = resolve_mode_alias($modeRaw, $payload);
     @file_put_contents('/tmp/chat_api_mode.log', sprintf(

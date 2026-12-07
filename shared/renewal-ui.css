@@ -1,0 +1,9 @@
+.renewal-dialog { box-sizing: border-box; width: min(480px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--border, #777); border-radius: 8px; background: var(--bg, #15151b); color: var(--text, #fff); }
+.renewal-dialog::backdrop { background: #0009; }
+.renewal-dialog h2 { margin: 0 0 16px; font-size: 22px; letter-spacing: 0; }
+.renewal-dialog p { overflow-wrap: anywhere; line-height: 1.5; }
+.renewal-dialog footer { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; align-items: center; }
+.renewal-dialog button, .renewal-dialog a { box-sizing: border-box; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.renewal-dialog [hidden] { display: none !important; }
+#renewalButton[hidden] { display: none !important; }
+.renewal-dialog a { color: var(--accent, #67cfff); }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>GTC | Администрирование чатов</title>
+<link rel="stylesheet" href="/shared/chat-theme.css?v=20261019-theme1">
+<script src="/shared/chat-theme.js?v=20261019-theme1"></script>
+<link rel="stylesheet" href="/shared/admin-chat.css?v=20261019-theme1">
+<script defer src="/shared/vendor/lucide-1.59.0/lucide.min.js"></script></head>
+<body><header><strong>GTC · Администрирование</strong><div class="header-actions"><span id="identity"></span><button id="switchAccount" type="button">Сменить аккаунт</button><button id="themeToggle" type="button" aria-label="Переключить тему" title="Переключить тему"></button></div></header>
+<main id="login"><form id="loginForm"><h1>Вход администратора</h1>
+<label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Пароль</label><div class="password-field"><input id="password" type="password" autocomplete="current-password" required><button id="eye" type="button" aria-label="Показать пароль" title="Показать пароль"></button></div>
+<button id="signIn" type="submit">Войти</button><button id="recoverAccess" type="button">Восстановить пароль</button><p id="loginStatus" role="status" aria-live="polite"></p></form></main>
+<div id="workspace" hidden><aside><button id="directoryButton" type="button">Пользователи и диалоги</button><a href="/user/">Мой чат</a><button id="logout" type="button">Выйти</button></aside>
+<main class="review"><section id="directory"><h1>Пользователи</h1><form id="searchForm"><label for="query">Имя, e-mail или GTC ID</label><div class="search-row"><input id="query" type="search" maxlength="100"><button type="submit">Найти</button><button id="allUsers" type="button">Все пользователи</button></div></form>
+<div class="table-scroll"><table><thead><tr><th>Пользователь</th><th>E-mail</th><th>GTC ID</th><th>Верификация</th><th>Дата регистрации (Asia/Jerusalem)</th></tr></thead><tbody id="users"></tbody></table></div><button id="moreUsers" type="button" hidden>Ещё пользователи</button></section>
+<section id="conversation" hidden><div class="conversation-heading"><h2 id="selectedUser"></h2></div><div class="conversation-grid"><div><div class="selection-toolbar"><label><input id="selectAll" type="checkbox"> Выделить все</label><span id="selectedCount">Выбрано: 0</span><button id="deleteSelected" type="button" disabled aria-label="Удалить выбранные чаты" title="Удалить выбранные чаты"></button></div><nav id="chats" aria-label="Диалоги пользователя"></nav></div><article><div class="message-heading"><h3 id="chatTitle"></h3><div id="exportControls"></div></div><div id="messages"></div><p><a href="/user/search-terms.html">Условия поиска</a></p></article></div></section></main></div>
+<p id="status" role="status" aria-live="polite"></p>
+<dialog id="recoveryDialog"><h2>Восстановление пароля</h2><form id="recoveryForm"><label for="recoveryEmail">E-mail аккаунта</label><input id="recoveryEmail" type="email" autocomplete="email" required><p id="recoveryStatus" role="status" aria-live="polite"></p><div class="dialog-actions"><button id="sendRecovery" type="submit">Отправить ссылку</button><button id="closeRecovery" type="button">Закрыть</button></div></form></dialog>
+<dialog id="deleteDialog"><h2>Удалить выбранные чаты?</h2><p id="deleteSummary"></p><p>Чаты исчезнут из списков пользователя и администратора. Сообщения не стираются физически из базы.</p><div class="dialog-actions"><button id="confirmDelete" type="button">Удалить выбранные</button><button id="cancelDelete" type="button">Отмена</button></div><p id="deleteError" role="alert"></p></dialog>
+<dialog id="exportDialog"><h2>Экспорт диалога</h2><p>Выгрузка может содержать личные сведения. Проверьте и удалите их перед передачей. Экспорт предназначен для проверки качества, не является разрешением на обучение. Результаты Bing не включайте в обучающие данные.</p><textarea id="exportPreview" aria-label="Предпросмотр JSONL" spellcheck="false"></textarea><div class="dialog-actions"><button id="saveExport" type="button">Скачать JSONL</button><button id="cancelExport" type="button">Отмена</button></div></dialog>
+<script type="module" src="/shared/admin-chat.js?v=20261019-registration1"></script></body></html>

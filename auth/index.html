@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>GTC Auth</title>
   <style>
+    *{box-sizing:border-box}
     body{margin:0;font-family:system-ui,Segoe UI,Roboto,Ubuntu,Arial,sans-serif;background:#fff;color:#111;display:grid;place-items:center;min-height:100vh}
     .wrap{width:min(520px,92vw);padding:28px 22px;border-radius:14px;border:1px solid #eee;box-shadow:0 8px 24px rgba(0,0,0,.06)}
     h1{font-size:1.6rem;margin:.2rem 0 1rem;text-align:center}
@@ -22,5 +23,14 @@
     <a class="btn" href="/auth/google/">Continue with Google</a>
     
   </main>
+<script type="module">
+  import { safeAuthNext } from '/shared/auth.js';
+  const next = safeAuthNext(new URLSearchParams(location.search).get('next'));
+  for (const link of document.querySelectorAll('main a')) {
+    const url = new URL(link.href);
+    url.searchParams.set('next', next);
+    link.href = url.href;
+  }
+</script>
 </body>
 </html>

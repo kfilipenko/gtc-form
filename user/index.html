@@ -6,73 +6,12 @@
   <meta http-equiv="Cache-Control" content="no-store" />
   <title>GTC • Personal Shopping Agent</title>
   <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="/shared/chat-theme.css?v=20261019-theme1" />
+  <script src="/shared/chat-theme.js?v=20261019-theme1"></script>
+  <link rel="stylesheet" href="/shared/renewal-ui.css?v=20261018-renewal1" />
+  <link rel="stylesheet" href="/shared/conversation-actions.css?v=20261019-ux1" />
+  <script src="/shared/vendor/lucide-1.59.0/lucide.min.js" defer></script>
   <style>
-    :root {
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      color-scheme: dark;
-      --bg: #050712;
-      --bg-alt: #0b1224;
-      --panel: rgba(18, 24, 45, 0.7);
-      --border: rgba(255, 255, 255, 0.08);
-      --text: #f2f4ff;
-      --muted: #9da6c6;
-      --accent: #6ed3ff;
-      --accent-strong: #2bc4ff;
-      --accent-bg: rgba(46, 164, 255, 0.16);
-      --header-surface: rgba(5, 7, 18, 0.9);
-      --hero-gradient: radial-gradient(circle at 18% 15%, rgba(110, 211, 255, 0.25), transparent 45%),
-        radial-gradient(circle at 80% 0%, rgba(182, 88, 255, 0.35), transparent 42%), #050712;
-      --chat-surface: rgba(255, 255, 255, 0.02);
-      --sidebar-surface: rgba(8, 10, 20, 0.65);
-      --sidebar-border: var(--border);
-      --card-surface: rgba(5, 7, 18, 0.85);
-      --card-border: var(--border);
-      --input-surface: rgba(255, 255, 255, 0.04);
-      --menu-surface: rgba(7, 12, 20, 0.96);
-      --menu-border: rgba(255, 255, 255, 0.12);
-      --menu-item-bg: rgba(255, 255, 255, 0.04);
-      --menu-item-hover: rgba(255, 255, 255, 0.12);
-      --toggle-bg: rgba(8, 10, 20, 0.85);
-      --toggle-fg: #ffffff;
-      --composer-bg: rgba(9, 12, 26, 0.92);
-      --composer-bg-focus: rgba(13, 18, 34, 0.98);
-      --composer-bg-disabled: rgba(255, 255, 255, 0.04);
-      --composer-border: rgba(255, 255, 255, 0.15);
-      --composer-focus-ring: rgba(110, 211, 255, 0.45);
-    }
-    [data-theme="light"] {
-      color-scheme: light;
-      --bg: #f7f8ff;
-      --bg-alt: #ffffff;
-      --panel: rgba(255, 255, 255, 0.85);
-      --border: rgba(16, 24, 40, 0.08);
-      --text: #0f172a;
-      --muted: #4c5166;
-      --accent: #2f6efc;
-      --accent-strong: #1a4be8;
-      --accent-bg: rgba(47, 110, 252, 0.12);
-      --header-surface: rgba(247, 248, 255, 0.9);
-      --hero-gradient: radial-gradient(circle at 18% 15%, rgba(47, 110, 252, 0.2), transparent 45%),
-        radial-gradient(circle at 80% 0%, rgba(139, 92, 246, 0.2), transparent 42%), #f7f8ff;
-      --chat-surface: rgba(255, 255, 255, 0.98);
-      --sidebar-surface: transparent;
-      --sidebar-border: rgba(15, 23, 42, 0.12);
-      --card-surface: rgba(255, 255, 255, 0.9);
-      --card-border: rgba(15, 23, 42, 0.12);
-      --input-surface: rgba(255, 255, 255, 0.96);
-      --menu-surface: rgba(255, 255, 255, 0.98);
-      --menu-border: rgba(15, 23, 42, 0.14);
-      --menu-item-bg: rgba(15, 23, 42, 0.04);
-      --menu-item-hover: rgba(15, 23, 42, 0.08);
-      --toggle-bg: rgba(255, 255, 255, 0.9);
-      --toggle-fg: #0f172a;
-      --composer-bg: rgba(255, 255, 255, 0.96);
-      --composer-bg-focus: rgba(255, 255, 255, 1);
-      --composer-bg-disabled: rgba(15, 23, 42, 0.05);
-      --composer-border: rgba(15, 23, 42, 0.12);
-      --composer-focus-ring: rgba(47, 110, 252, 0.35);
-    }
-
     * { box-sizing: border-box; }
     html, body {
       height: 100%;
@@ -375,6 +314,20 @@
     @media (max-width: 600px) {
       header {
         padding: 18px clamp(14px, 5vw, 24px);
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .header-actions, .user-actions {
+        flex-wrap: wrap;
+        max-width: 100%;
+        min-width: 0;
+      }
+      .user-chip-wrapper, .user-chip {
+        max-width: 100%;
+        min-width: 0;
+      }
+      #userChipText {
+        overflow-wrap: anywhere;
       }
       .brand {
         flex-direction: column;
@@ -1196,6 +1149,19 @@
     dialog.modal-panel::backdrop {
       background: rgba(4, 6, 12, 0.8);
     }
+    #passwordResetNotice {
+      box-sizing: border-box;
+      width: min(460px, calc(100% - 32px));
+      min-width: 0;
+      max-height: calc(100dvh - 32px);
+      overflow: auto;
+      border-radius: 8px;
+      background: var(--bg, #080e1b);
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    #passwordResetNotice h2 { margin: 0; font-size: 22px; }
+    #inlineForgotPassword:disabled { opacity: 0.7; cursor: wait; }
     .modal-panel h3 {
       margin-top: 0;
       margin-bottom: 12px;
@@ -1301,7 +1267,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(4, 8, 20, 0.92);
+      background: #080e1b;
       border-radius: 18px;
       border: 1px solid rgba(255,255,255,0.08);
       box-shadow: 0 25px 60px rgba(2, 6, 23, 0.55);
@@ -1310,7 +1276,7 @@
       z-index: 2;
     }
 
-    .plan-lock[hidden] {
+    .plan-lock [hidden], .plan-lock[hidden] {
       display: none;
     }
 
@@ -1325,7 +1291,7 @@
       padding: clamp(26px, 4vw, 48px);
       border-radius: 24px;
       border: 1px solid rgba(255,255,255,0.08);
-      background: radial-gradient(circle at 20% 20%, rgba(110,211,255,0.12), rgba(4,8,20,0.92));
+      background: #101d2b;
       box-shadow: 0 25px 80px rgba(2, 6, 23, 0.65);
     }
 
@@ -1511,6 +1477,7 @@
           >
             Customer Portal
           </a>
+          <button class="ghost-btn" id="renewalButton" type="button" hidden>Renew access</button>
         </div>
         <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Toggle theme">
           <span class="theme-icon" aria-hidden="true">🌙</span>
@@ -1585,6 +1552,7 @@
           </header>
           <div class="chat-scroll-region">
             <div class="chat-thread">
+              <div id="conversationActions" class="conversation-actions" role="toolbar" aria-label="Conversation" hidden></div>
               <div class="message-log" id="messageLog">
                 <div class="chat-preview" id="chatPreview">Sign in to load your personal shopping history.</div>
               </div>
@@ -1592,6 +1560,7 @@
                 <textarea id="composerInput" placeholder="Describe what you need. For example: ‘Help me find a solution. I have a task...’" disabled></textarea>
                 <button type="button" id="composerSend" disabled>Send</button>
               </div>
+              <a href="/user/search-terms.html" id="searchTermsLink" target="_blank" rel="noopener" style="padding: 8px 20px; font-size: 13px; color: var(--muted);">Search terms / Условия поиска</a>
             </div>
           </div>
           <div class="chat-actions">
@@ -1604,6 +1573,7 @@
               <h3 class="plan-lock-title">Start your GTC Agent plan</h3>
               <p class="plan-lock-text">Choose a plan to unlock conversations with your personal GTC shopping agent.<br />You can change or cancel your plan at any time.</p>
               <button type="button" class="btn-primary" id="planLockButton">Choose a plan</button>
+              <button type="button" class="ghost-btn" id="planRetryButton" hidden>Check again</button>
               <p class="plan-lock-caption">You'll be redirected to a secure payment page with your GTC ID and email filled in automatically.</p>
             </div>
           </div>
@@ -1704,14 +1674,27 @@
     </section>
   </div>
 
+  <dialog id="passwordResetNotice" class="modal-panel" aria-labelledby="passwordResetNoticeTitle" aria-describedby="passwordResetNoticeText passwordResetNoticeExpiry">
+    <h2 id="passwordResetNoticeTitle">Check your email</h2>
+    <p id="passwordResetNoticeText"></p>
+    <p id="passwordResetNoticeExpiry">The link is valid for 60 minutes. This is its expiry time, not a delivery delay.</p>
+    <form method="dialog"><footer><button class="btn-primary" autofocus>OK</button></footer></form>
+  </dialog>
+
   <script type="module">
-    import { fetchAuthStatus, checkEmail, login, register, logout, requestPasswordReset } from '../shared/auth.js';
-    import chatService, { listChats, getChatHistory, createChat, sendMessage, listChatGroups, setChatGroups, fetchSubscriptionSnapshot } from '../shared/chat-service.js';
+    import { fetchAuthStatus, checkEmail, login, register, logout, requestPasswordReset } from '../shared/auth.js?v=20261019-session1';
+    import chatService, { listChats, getChatHistory, createChat, listChatGroups, setChatGroups, fetchSubscriptionSnapshot } from '../shared/chat-service.js?v=20261018-renewal1';
+    import { createRenewalUi } from '../shared/renewal-ui.js?v=20261019-retained-renewal1';
+    import { createApplicationChatClient, applicationChatAccessNotice } from '../shared/application-chat-client.js?v=20261025-access1';
+    import { titleFromFirstMessage, isDefaultChatTitle } from '../shared/chat-title.js?v=20261019-title1';
+    import { renderBingDisplay, validateBingDisplay } from '../shared/bing-display.js?v=20261018-privacy1';
     import { escapeHtml, renderRichText, extractProductCards, createProductCardElement } from '../shared/ui-formatters.js';
     import { GroupPicker } from '../shared/group-picker.js';
+    import { createConversationActions } from '../shared/conversation-actions.js?v=20261019-ux1';
+    import { conversationHtml } from '../shared/conversation-format.js';
+    import { createConversationSharing } from '../shared/conversation-sharing.js';
 
     (function() {
-      const THEME_KEY = 'chat:user:theme';
       const PAYMENT_URL = 'https://pay.gtstor.com/payment.php';
       const CHAT_SOURCE = 'web_chat_user';
       const AUTH_RETURN_PATH = window.location.pathname.startsWith('/user') ? window.location.pathname : '/user/';
@@ -1785,6 +1768,30 @@
       const inlineAuthState = {
         email: ''
       };
+      const applicationChat = createApplicationChatClient();
+      const usesApplicationChat = () => Boolean(state.user?.gtc_user_id);
+      const pendingKey = () => `gtc.application-chat.pending.${state.user?.gtc_user_id}`;
+      const pendingRequest = () => usesApplicationChat() ? sessionStorage.getItem(pendingKey()) : null;
+      const sendLabel = () => { try { return pendingRequest() ? 'Check reply' : 'Send'; } catch { return 'Send'; } };
+      const conversationAvailable = () => {
+        try { return usesApplicationChat() && Boolean(state.selectedChatId)
+          && !findChatById(state.selectedChatId)?.application_draft && !state.sending && !pendingRequest(); }
+        catch { return false; }
+      };
+      const loadConversation = async () => {
+          const owner = String(state.user?.gtc_user_id), id = state.selectedChatId;
+          const title = findChatById(id)?.title;
+          const result = await applicationChat.messages(id);
+          if (owner !== String(state.user?.gtc_user_id) || id !== state.selectedChatId || state.sending || pendingRequest()) throw Error('conversation_changed');
+          return { chat_id: id, title, messages: result.messages };
+        };
+      const conversationActions = createConversationActions({
+        container: document.getElementById('conversationActions'),available:conversationAvailable,load:loadConversation,
+      });
+      const conversationSharing = createConversationSharing({
+        container:document.getElementById('conversationActions'),available:conversationAvailable,load:loadConversation,
+        identity:()=>`${state.user?.gtc_user_id}:${state.selectedChatId}`,
+      });
       let verifiedLanding = new URLSearchParams(window.location.search).get('verified') === '1';
       const POST_VERIFY_INITIAL_DELAY_MS = 350;
       const POST_VERIFY_MAX_AUTH_ATTEMPTS = 4;
@@ -1803,16 +1810,10 @@
         chatResolver: () => state.selectedChatId || state.chatId || null
       });
 
-      function resolveClientForTelemetry() {
-        const storedAuth = state.user?.gtc_user_id ? null : readStoredAuthContext();
-        const gtcId = state.user?.gtc_user_id || storedAuth?.gtc_user_id || null;
-        const email = state.user?.email || storedAuth?.email || null;
-        return { gtcId, email };
-      }
-
       function logAnalyticsEvent(event, metadata = {}) {
-        if (!analyticsLogger || typeof analyticsLogger.queue !== 'function') return;
-        const { gtcId, email } = resolveClientForTelemetry();
+        if (usesApplicationChat()) return;
+        if (!state.user?.gtc_user_id || !analyticsLogger || typeof analyticsLogger.queue !== 'function') return;
+        const { gtc_user_id: gtcId, email } = state.user;
         const fallbackChatId = state.selectedChatId || state.chatId || null;
         if (!gtcId && !fallbackChatId) {
           return;
@@ -1840,7 +1841,10 @@
         );
       }
 
+      let pageViewLogged = false;
       function logPageView() {
+        if (pageViewLogged || !state.user?.gtc_user_id) return;
+        pageViewLogged = true;
         logAnalyticsEvent('page_view');
       }
 
@@ -1868,7 +1872,6 @@
         }
       });
 
-      requestAnimationFrame(logPageView);
       let groupFetchInFlight = null;
       let groupSaveInFlight = false;
       const SUBSCRIPTION_RETRY_LIMIT = 3;
@@ -2153,13 +2156,54 @@
           id: payload?.id || payload?.user_id,
           email_verified: payload?.email_verified
         });
-        primeUserFromStoredAuth();
         setInlineAuthStatus(message || 'Signed in.', 'success');
         inlineAuthPanel?.classList.remove('auth-card--active');
         await hydrateAuthState();
       }
 
-      async function requestInlinePasswordReset(triggerButton) {
+      const resetCooldownKey = 'gtc.password-reset.retry-after';
+      let resetPending = false;
+      let resetRetryAfter = 0;
+      let resetCooldownTimer;
+      try {
+        const saved = Number(sessionStorage.getItem(resetCooldownKey));
+        if (Number.isFinite(saved) && saved > Date.now()) resetRetryAfter = Math.min(saved, Date.now() + 60000);
+      } catch {}
+
+      function updateResetButton() {
+        const button = document.getElementById('inlineForgotPassword');
+        const remaining = Math.max(0, Math.ceil((resetRetryAfter - Date.now()) / 1000));
+        button.disabled = resetPending || remaining > 0;
+        button.textContent = resetPending ? 'Sending request...' : remaining > 0
+          ? `Request again in ${remaining} seconds` : 'Forgot your password?';
+        if (resetPending) button.setAttribute('aria-busy', 'true');
+        else button.removeAttribute('aria-busy');
+        if (!resetPending && !remaining) clearInterval(resetCooldownTimer);
+      }
+
+      function startResetCooldown() {
+        resetRetryAfter = Date.now() + 60000;
+        try { sessionStorage.setItem(resetCooldownKey, String(resetRetryAfter)); } catch {}
+        clearInterval(resetCooldownTimer);
+        resetCooldownTimer = setInterval(updateResetButton, 1000);
+        updateResetButton();
+      }
+
+      function showResetNotice(accepted) {
+        document.getElementById('passwordResetNoticeTitle').textContent = accepted ? 'Check your email' : 'Request not confirmed';
+        document.getElementById('passwordResetNoticeText').textContent = accepted
+          ? 'Your password reset request has been received. If this address is registered, check its inbox and spam folder for the reset email.'
+          : 'We could not confirm the request. Check your inbox before trying again. You can request another email after the countdown.';
+        document.getElementById('passwordResetNoticeExpiry').hidden = !accepted;
+        const dialog = document.getElementById('passwordResetNotice');
+        if (!dialog.open) dialog.showModal();
+      }
+
+      updateResetButton();
+      if (resetRetryAfter > Date.now()) resetCooldownTimer = setInterval(updateResetButton, 1000);
+
+      async function requestInlinePasswordReset() {
+        if (resetPending || Date.now() < resetRetryAfter) return;
         const email = normalizedEmail(inlineAuthState.email || inlineAuthEmailInput?.value);
         if (!email) {
           setInlineAuthStatus('Enter your email first so we know where to send the reset link.', 'warn');
@@ -2169,32 +2213,31 @@
         }
         inlineAuthState.email = email;
         rememberEmail(email);
-        setInlineAuthStatus('Sending password reset link…', 'info');
-        if (triggerButton) {
-          triggerButton.disabled = true;
-          triggerButton.setAttribute('aria-busy', 'true');
-        }
+        resetPending = true;
+        startResetCooldown();
+        setInlineAuthStatus('Sending password reset request...', 'info');
         logPasswordResetEvent('started', email);
         try {
           const response = await requestPasswordReset(email);
-          if (response?.error) {
-            setInlineAuthStatus('Error: ' + response.error, 'error');
+          if (response?.error || response?.ok !== true) {
+            setInlineAuthStatus('Request not confirmed. Check your inbox before trying again.', 'error');
+            showResetNotice(false);
             logPasswordResetEvent('api_error', email, {
-              error: response.error,
-              status: typeof response._status === 'number' ? response._status : null
+              error: response?.error || 'invalid_reset_response',
+              status: typeof response?._status === 'number' ? response._status : null
             });
             return;
           }
-          setInlineAuthStatus('If the address exists, a 60-minute reset link is on the way.', 'success');
-          logPasswordResetEvent('sent', email, { status: response?._status ?? null });
+          setInlineAuthStatus('Request received. Check your inbox and spam folder. The link is valid for 60 minutes.', 'success');
+          showResetNotice(true);
+          logPasswordResetEvent('accepted', email, { status: response?._status ?? null });
         } catch (error) {
-          setInlineAuthStatus('Network error: ' + error.message, 'error');
+          setInlineAuthStatus('Request not confirmed. Check your inbox before trying again.', 'error');
+          showResetNotice(false);
           logPasswordResetEvent('network_error', email, { error: error.message });
         } finally {
-          if (triggerButton) {
-            triggerButton.disabled = false;
-            triggerButton.removeAttribute('aria-busy');
-          }
+          resetPending = false;
+          startResetCooldown();
         }
       }
 
@@ -2222,6 +2265,8 @@
       const chatTags = document.getElementById('chatTags');
       const planLock = document.getElementById('planLock');
       const planLockButton = document.getElementById('planLockButton');
+      const renewalUi = createRenewalUi({ button: document.getElementById('renewalButton'),
+        refreshAccess: () => refreshBillingAccess() });
       const composer = document.getElementById('composer');
       const composerInput = document.getElementById('composerInput');
       const composerSend = document.getElementById('composerSend');
@@ -2495,8 +2540,11 @@
       }
 
       function applyTheme(value) {
-        const theme = value === 'light' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = theme;
+        const theme = window.GTCChatTheme.apply(value);
+        updateThemeButton(theme);
+      }
+
+      function updateThemeButton(theme) {
         if (themeToggle) {
           themeToggle.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
           if (themeLabel) themeLabel.textContent = theme === 'light' ? 'Light' : 'Dark';
@@ -2505,19 +2553,11 @@
       }
 
       function rememberTheme(theme) {
-        try {
-          localStorage.setItem(THEME_KEY, theme);
-        } catch (error) {
-          console.warn('Unable to store theme preference', error);
-        }
+        window.GTCChatTheme.set(theme);
       }
 
       function restoreTheme() {
-        try {
-          return localStorage.getItem(THEME_KEY);
-        } catch {
-          return null;
-        }
+        return window.GTCChatTheme.read();
       }
 
       function setView(next) {
@@ -2574,13 +2614,6 @@
         if (userMeta) {
           userMeta.textContent = `${state.user.email || '—'} · gtc_user_id ${state.user.gtc_user_id}`;
         }
-      }
-
-      function primeUserFromStoredAuth() {
-        const snapshot = readStoredAuthContext();
-        if (!snapshot?.gtc_user_id) return;
-        state.user = { ...(state.user || {}), ...snapshot };
-        renderUserHeader();
       }
 
       function setUserMenu(open) {
@@ -2658,6 +2691,7 @@
 
       async function hydrateChatMessages(chatId, options = {}) {
         if (!chatId || !state.user?.gtc_user_id) return null;
+        const hydrationOwner = String(state.user.gtc_user_id);
         if (!options.force && state.historyLoaded[chatId]) {
           return state.chatMessages[chatId] || null;
         }
@@ -2667,7 +2701,10 @@
         const task = (async () => {
           setChatHistoryLoading(chatId, true);
           try {
-            const result = await getChatHistory(chatId, state.user.gtc_user_id, { limit: options.limit || 200 });
+            const result = usesApplicationChat()
+              ? (findChatById(chatId)?.application_draft ? { messages: [] } : await applicationChat.messages(chatId))
+              : await getChatHistory(chatId, state.user.gtc_user_id, { limit: options.limit || 200 });
+            if (String(state.user?.gtc_user_id) !== hydrationOwner) return;
             if (result && Array.isArray(result.messages)) {
               const adapted = result.messages.map((entry) => adaptServerMessage(entry)).filter(Boolean);
               state.chatMessages[chatId] = adapted;
@@ -2701,6 +2738,7 @@
           id: entry.message_id || randomMessageId(),
           role,
           text,
+          searchDisplay: usesApplicationChat() && entry.search_display ? validateBingDisplay(entry.search_display) : null,
           meta: formatMessageMeta(role, timestamp || Date.now()),
           traceId,
           stage,
@@ -2722,6 +2760,7 @@
 
       async function hydrateShellData(options = {}) {
         if (!state.user) return;
+        const hydrationOwner = String(state.user.gtc_user_id);
         if (state.dataHydrated && !options.force) {
           renderChatList();
           renderGroupList();
@@ -2730,10 +2769,11 @@
         }
         setLoadingState(true);
         const [chatOutcome, groupOutcome] = await Promise.allSettled([
-          listChats(state.user.gtc_user_id, options.chatParams || {}),
+          usesApplicationChat() ? applicationChat.chats() : listChats(state.user.gtc_user_id, options.chatParams || {}),
           listChatGroups(state.user.gtc_user_id)
         ]);
         try {
+          if (String(state.user?.gtc_user_id) !== hydrationOwner) return;
           const chats = chatOutcome.status === 'fulfilled'
             ? Array.isArray(chatOutcome.value) ? chatOutcome.value : []
             : [];
@@ -2796,6 +2836,7 @@
             state.groupListError = describeListError(error, 'Unable to sync groups. Please retry later.');
           }
         } finally {
+          if (String(state.user?.gtc_user_id) !== hydrationOwner) return;
           state.dataHydrated = true;
           setLoadingState(false);
           renderChatList();
@@ -2819,11 +2860,16 @@
         }
       }
 
+      let authEpoch = 0;
       async function hydrateAuthState(options = {}) {
+        const epoch = ++authEpoch;
         const silent = Boolean(options.silent);
         const result = await fetchAuthStatus();
+        if (epoch !== authEpoch) return { ok: false };
         if (result.ok) {
+          if (state.user && String(state.user.gtc_user_id) !== String(result.data.gtc_user_id)) exitAppView();
           state.user = result.data;
+          logPageView();
           persistAuthContext(result.data);
           if (result.data?.email) {
             inlineAuthState.email = result.data.email;
@@ -2856,6 +2902,10 @@
       }
 
       function exitAppView() {
+        authEpoch++;
+        state.dataHydrated = false;
+        state.subscriptionCheckOwner = null;
+        state.subscriptionChecking = false;
         setView('public');
         renderUserHeader();
         toggleComposer(false);
@@ -3102,18 +3152,17 @@
         return false;
       }
 
-      function openBillingPortal(options = {}) {
+      async function openBillingPortal(options = {}) {
         if (!ensureAuth('billing')) return;
         if (!state.user?.gtc_user_id) return;
         try {
-          const url = new URL(PAYMENT_URL);
-          url.searchParams.set('gtc_user_id', String(state.user.gtc_user_id));
-          if (state.user.email) url.searchParams.set('email', state.user.email);
-          if (options.plan) url.searchParams.set('plan', options.plan);
-          if (options.source) {
-            url.searchParams.set('source', options.source);
-          }
-          window.open(url.toString(), '_blank', 'noopener');
+          const response = await fetch('/api/chat/v1/payment-context', {credentials:'same-origin',cache:'no-store'});
+          if (!response.ok) throw new Error('payment_link_unavailable');
+          const context = await response.json();
+          const url = new URL(context.payment_url);
+          if (url.origin !== 'https://pay.gtstor.com' || url.pathname !== '/payment.php') throw new Error('payment_link_invalid');
+          billingReturnPending = true;
+          window.location.assign(url.href);
         } catch (error) {
           console.warn('billing portal error', error);
         }
@@ -3123,6 +3172,14 @@
         const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
         applyTheme(next);
         rememberTheme(next);
+        logAnalyticsEvent('theme_toggle', { theme: next });
+      });
+      window.addEventListener('gtc:theme', event => updateThemeButton(event.detail));
+      window.addEventListener('storage', event => {
+        if (event.key !== 'gtc.auth.changed') return;
+        state.user = null;
+        exitAppView();
+        void hydrateAuthState();
       });
 
       userMenuToggle?.addEventListener('click', (event) => {
@@ -3158,7 +3215,31 @@
       });
 
       planLockButton?.addEventListener('click', () => {
+        if (state.subscriptionChecking || state.subscriptionSnapshot?.subscriptionKnown !== true) return;
         openBillingPortal({ source: 'user_plan_prompt' });
+      });
+      let billingReturnPending = false;
+      let billingRefreshInFlight = false;
+      async function refreshBillingAccess() {
+        if (!state.user?.gtc_user_id || state.subscriptionChecking || billingRefreshInFlight) return;
+        billingReturnPending = false;
+        billingRefreshInFlight = true;
+        try {
+          // Revalidate the session before reading access after an external checkout.
+          await hydrateAuthState({ silent: true });
+        } finally {
+          billingRefreshInFlight = false;
+        }
+      }
+      function checkBillingReturn() {
+        if (billingReturnPending && document.visibilityState === 'visible') {
+          void refreshBillingAccess();
+        }
+      }
+      window.addEventListener('focus', checkBillingReturn);
+      document.addEventListener('visibilitychange', checkBillingReturn);
+      document.getElementById('planRetryButton')?.addEventListener('click', () => {
+        void refreshBillingAccess();
       });
 
       copyIdBtn?.addEventListener('click', async () => {
@@ -3222,8 +3303,12 @@
             setInlineAuthStatus('Error: ' + resp.error, 'error');
             return;
           }
+          if (typeof resp.exists !== 'boolean') {
+            setInlineAuthStatus('Account check unavailable. Please try again.', 'error');
+            return;
+          }
           if (resp.exists) {
-            if (inlineLoginHint) inlineLoginHint.textContent = `Enter the password for ${email}.`;
+            if (inlineLoginHint) inlineLoginHint.textContent = `Enter the password for: ${email}`;
             setInlineAuthStatus('Account found. Enter your password.', 'info');
             setInlineAuthStep('login');
           } else {
@@ -3508,7 +3593,7 @@
         const provisionalTitle = `Chat ${state.mockChatCounter}`;
         let createdChat = null;
         try {
-          createdChat = await createChat(state.user.gtc_user_id, { title: provisionalTitle });
+          if (!usesApplicationChat()) createdChat = await createChat(state.user.gtc_user_id, { title: provisionalTitle });
         } catch (error) {
           console.warn('chat create API failed, falling back to local entry', error);
         }
@@ -3828,6 +3913,8 @@
       }
 
       function renderMessagesForChat(chat) {
+        conversationActions.update();
+        conversationSharing.update();
         if (!messageLog || !chatPreview) return;
         const chatId = chat?.chat_id || null;
         const messages = chatId ? chatMessagesFor(chatId) : [];
@@ -3847,14 +3934,16 @@
           row.className = `message-row ${msg.role}`;
           const bubble = document.createElement('div');
           bubble.className = 'message-bubble';
-          if (msg.role === 'bot') {
-            const rich = renderRichText(msg.text);
+          if (msg.role === 'bot' && msg.searchDisplay) {
+            bubble.appendChild(renderBingDisplay(msg.searchDisplay));
+          } else if (msg.role === 'bot') {
+            const rich = conversationHtml(msg.text);
             if (rich) {
               bubble.innerHTML = rich;
             } else {
               bubble.textContent = msg.text;
             }
-            const cards = extractProductCards(msg.text);
+            const cards = usesApplicationChat() ? [] : extractProductCards(msg.text);
             if (cards.length) {
               const grid = document.createElement('div');
               grid.className = 'product-card-grid';
@@ -3864,6 +3953,9 @@
           } else {
             bubble.textContent = msg.text;
           }
+          if (msg.role === 'bot' && usesApplicationChat()) bubble.appendChild(conversationActions.copyAnswer({
+            role: 'assistant', content: msg.text, ...(msg.searchDisplay ? { search_display: msg.searchDisplay } : {}),
+          }));
           row.appendChild(bubble);
           fragment.appendChild(row);
         });
@@ -3877,14 +3969,14 @@
         if (!allowComposer) {
           composerInput.disabled = true;
           composerSend.disabled = true;
-          composerSend.textContent = 'Send';
+          composerSend.textContent = sendLabel();
           autoSizeComposer();
           return;
         }
         composerInput.disabled = state.sending;
         composerSend.disabled = state.sending;
         if (!state.sending) {
-          composerSend.textContent = 'Send';
+          composerSend.textContent = sendLabel();
         }
         autoSizeComposer();
       }
@@ -3897,9 +3989,19 @@
       }
 
       function renderSubscriptionPrompt() {
+        renewalUi.update(state.user, state.subscriptionSnapshot);
         if (!planLock) return;
         const locked = state.view === 'app' && state.subscriptionLocked;
         planLock.hidden = !locked;
+        const known = state.subscriptionSnapshot?.subscriptionKnown === true;
+        const checking = state.subscriptionChecking === true;
+        planLock.querySelector('.plan-lock-title').textContent = checking ? 'Checking your subscription' : known ? 'Start your GTC Agent plan' : 'Subscription status unavailable';
+        planLock.querySelector('.plan-lock-text').textContent = checking ? 'Please wait.' : known ? 'No active subscription is confirmed. A recently started subscription may still be processing.' : 'We could not confirm your access. This does not mean you need to pay again.';
+        planLock.querySelector('.plan-lock-caption').hidden = !known || checking;
+        planLockButton.hidden = !known || checking;
+        planLockButton.textContent = state.subscriptionSnapshot?.renewal ? 'Renew access' : 'Choose a plan';
+        if (state.subscriptionSnapshot?.renewal) planLock.querySelector('.plan-lock-caption').hidden = true;
+        document.getElementById('planRetryButton').hidden = checking;
       }
 
       async function hydrateSubscriptionStatus(options = {}) {
@@ -3908,23 +4010,37 @@
           setSubscriptionLock(false);
           return;
         }
+        const owner = state.user;
+        if (state.subscriptionChecking && state.subscriptionCheckOwner === owner) return;
+        state.subscriptionCheckOwner = owner;
+        state.subscriptionChecking = true;
         if (!options.skipPrefetch) {
           setSubscriptionLock(true);
         }
         try {
           const snapshot = await fetchSubscriptionSnapshotWithRetry(Number(state.user.gtc_user_id));
+          if (state.user !== owner) return;
           state.subscriptionSnapshot = snapshot;
-          setSubscriptionLock(!subscriptionSnapshotIsActive(snapshot));
+          setSubscriptionLock(!(snapshot.subscriptionKnown === true && snapshot.subscriptionActive === true));
         } catch (error) {
+          if (state.user !== owner) return;
           if (!options.silent) {
             console.warn('subscription snapshot failed', error);
           }
           state.subscriptionSnapshot = null;
           setSubscriptionLock(true);
+        } finally {
+          if (state.subscriptionCheckOwner === owner) {
+            state.subscriptionCheckOwner = null;
+            state.subscriptionChecking = false;
+            renderSubscriptionPrompt();
+          }
         }
       }
 
       function syncChatActions() {
+        conversationActions.update();
+        conversationSharing.update();
         const hasChat = Boolean(state.selectedChatId);
         if (renameChatBtn) renameChatBtn.disabled = !hasChat;
         if (deleteChatBtn) deleteChatBtn.disabled = !hasChat;
@@ -4103,6 +4219,7 @@
           state.mockChatCounter += 1;
           entry = {
             chat_id: id,
+            application_draft: usesApplicationChat() && !preferredChatId,
             title: normalizedTitle,
             snippet: 'Your first request will appear here.',
             updated_at: Date.now(),
@@ -4162,11 +4279,13 @@
 
       function setComposerSending(isSending) {
         state.sending = Boolean(isSending);
+        conversationActions.update();
+        conversationSharing.update();
         if (!composerInput || !composerSend) return;
         const disabled = state.sending || page.dataset.view !== 'app';
         composerInput.disabled = disabled;
         composerSend.disabled = disabled;
-        composerSend.textContent = state.sending ? 'Sending…' : 'Send';
+        composerSend.textContent = state.sending ? 'Sending…' : sendLabel();
         autoSizeComposer();
       }
 
@@ -4669,48 +4788,70 @@
           pushSystem('Session expired. Please sign in again.');
           return;
         }
+        return handleApplicationSend();
+      }
+
+      async function handleApplicationSend() {
+        if (state.sending) return;
+        const owner = String(state.user?.gtc_user_id), key = pendingKey();
+        const current = () => usesApplicationChat() && String(state.user?.gtc_user_id) === owner;
         const text = composerInput.value.trim();
-        if (!text || state.sending) return;
-        const chatId = ensureChatIdForSend(text.slice(0, 60) || null);
-        const timestamp = Date.now();
-        pushMessage('user', text, { chatId, meta: formatMessageMeta('user', timestamp) });
-        composerInput.value = '';
-        autoSizeComposer();
+        let pending;
+        try { pending = pendingRequest(); } catch { pushSystem('Browser storage is unavailable. Message was not sent.'); return; }
+        if (!pending && !text) return;
+        let chatId = state.selectedChatId;
         setComposerSending(true);
-        touchChat(chatId, { snippet: text, updated_at: timestamp });
         try {
-          const result = await sendMessage({
-            chatId,
-            gtcUserId: state.user.gtc_user_id,
-            sessionId: state.sessionId,
-            source: CHAT_SOURCE,
-            content: text,
-            stage: state.stage,
-            metadata: {
-              user: {
-                email: state.user.email || null,
-                full_name: state.user.full_name || null
+          if (!pending) {
+            chatId = ensureChatIdForSend(titleFromFirstMessage(text));
+            const prepared = applicationChat.prepare({ content: text,
+              chatId: findChatById(chatId)?.application_draft ? null : chatId,
+              locale: /^ru\b/i.test(document.documentElement.lang || navigator.language) ? 'ru' : 'en' });
+            // Persist only the request ID before submission; reloads only poll, never resubmit.
+            pending = prepared.request_id;
+            sessionStorage.setItem(key, pending);
+            pushMessage('user', text, { chatId, meta: formatMessageMeta('user', Date.now()) });
+            composerInput.value = ''; autoSizeComposer();
+            let ack;
+            try { ack = await applicationChat.submit(prepared); }
+            catch (error) {
+              if (error.admissionRejected || (/^chat_http_4\d\d$/.test(error?.message ?? '') && error.message !== 'chat_http_408')) {
+                sessionStorage.removeItem(key);
               }
+              throw error;
             }
-          });
-          const resolvedChatId = result?.chatId || chatId;
-          reconcileChatIdentity(chatId, resolvedChatId);
-          if (typeof result?.stage === 'string' && result.stage.trim()) {
-            saveStage(result.stage.trim());
-          }
-          if (result?.assistant) {
-            ingestServiceMessage(result.assistant, resolvedChatId);
-            const reply = typeof result.assistant.content === 'string' ? result.assistant.content.trim() : '';
-            if (reply) {
-              touchChat(resolvedChatId, { snippet: reply, updated_at: Date.now() });
+            if (!current()) return;
+            reconcileChatIdentity(chatId, ack.chat_id); chatId = ack.chat_id;
+            const entry = findChatById(chatId);
+            if (entry) {
+              if (entry.application_draft && isDefaultChatTitle(entry.title)) entry.title = titleFromFirstMessage(text);
+              entry.application_draft = false;
+              renderChatList();
             }
           }
+          const result = await applicationChat.wait(pending);
+          if (!current()) return;
+          sessionStorage.removeItem(key);
+          // Re-read the durable history: polling/reload cannot append a duplicate answer.
+          await hydrateShellData({ force: true });
+          if (!current()) return;
+          handleChatSelection(result.chatId);
+          await hydrateChatMessages(result.chatId, { force: true });
         } catch (error) {
-          console.warn('message send failed', error);
-          pushSystem('Message failed: ' + (error?.message || 'Network issue.'));
+          if (!current()) return;
+          const terminal = ['chat_failed', 'chat_cancelled'].includes(error?.message);
+          if (terminal) sessionStorage.removeItem(key);
+          pushSystem(applicationChatAccessNotice(error, document.documentElement.lang || navigator.language)
+            ?? (terminal ? 'The request did not complete. No automatic retry was made.' : error?.message === 'chat_uncertain'
+            ? 'The outcome is uncertain. This request will not be repeated automatically.'
+            : pendingRequest() ? 'Reply not confirmed. Use Check reply to check the existing request; do not send it again.'
+              : 'Message was not accepted. Check your access and connection.'));
         } finally {
-          setComposerSending(false);
-          composerInput?.focus();
+          if (current()) {
+            setComposerSending(false);
+            composerSend.textContent = sendLabel();
+            composerInput?.focus();
+          }
         }
       }
 
@@ -4751,7 +4892,6 @@
 
       applyTheme(restoreTheme());
       setView('public');
-      primeUserFromStoredAuth();
       bootAuthFlow();
 
       if (composerSend) {
