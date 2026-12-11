@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, describe, expect, test } from 'vitest';
-import { mkdtemp, writeFile, symlink, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, symlink, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -180,5 +180,61 @@ describe('Private owner video uploads',()=>{
   expect((await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}})).statusCode).toBe(422);
   expect((await app.inject({method:'DELETE',url:route+'/uploads/'+id,headers:req('team')})).statusCode).toBe(200);
   expect((await app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req('team'),payload:{}})).statusCode).toBe(404);
+ });
+});
+
+describe('Private multi-format materials',()=>{
+ const req=()=>({cookie:cookies.team});
+ const box=(type:string,body:Buffer)=>{const head=Buffer.alloc(8);head.writeUInt32BE(body.length+8);head.write(type,4);return Buffer.concat([head,body]);};
+ const handler=Buffer.alloc(20);handler.write('soun',8);
+ const audioMp4=Buffer.concat([box('ftyp',Buffer.from('M4A 0000isom')),box('moov',box('trak',box('mdia',box('hdlr',handler)))),box('mdat',Buffer.alloc(16,1))]);
+ const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082','hex');
+ const jpg=Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9','hex');
+ const webp=Buffer.concat([Buffer.from('RIFF'),Buffer.from([16,0,0,0]),Buffer.from('WEBPVP8 '),Buffer.alloc(8)]);
+ const pdf=Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF');
+ const mp3=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(32)]);
+ const wav=Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(4),Buffer.from('WAVEfmt '),Buffer.alloc(28),Buffer.from('data'),Buffer.alloc(8)]);
+ const zip=(kind:'docx'|'xlsx'|'pptx')=>{
+  const target={docx:'word/document.xml',xlsx:'xl/workbook.xml',pptx:'ppt/presentation.xml'}[kind];
+  const local:Buffer[]=[],central:Buffer[]=[];let offset=0;
+  for(const name of ['[Content_Types].xml',target]){const n=Buffer.from(name),data=Buffer.from('<xml/>');const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(n.length,26);h.writeUInt32LE(data.length,18);h.writeUInt32LE(data.length,22);local.push(h,n,data);
+   const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(n.length,28);c.writeUInt32LE(data.length,20);c.writeUInt32LE(data.length,24);c.writeUInt32LE(offset,42);central.push(c,n);offset+=h.length+n.length+data.length;}
+  const centralSize=central.reduce((n,b)=>n+b.length,0),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(2,8);end.writeUInt16LE(2,10);end.writeUInt32LE(centralSize,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,...central,end]);
+ };
+ async function upload(name:string,bytes:Buffer){
+  const start=await app.inject({method:'POST',url:route+'/uploads',headers:req(),payload:{title:name,name,size:bytes.length,group_id:'office-krasnodar-256',room:'Кабинет 1',comment:'Оригинал для монтажа'}});
+  expect(start.statusCode).toBe(200);const id=start.json().id;
+  const chunk=await app.inject({method:'PUT',url:route+'/uploads/'+id+'?offset=0',headers:{...req(),'content-type':'application/octet-stream'},payload:bytes});expect(chunk.statusCode).toBe(200);
+  return app.inject({method:'POST',url:route+'/uploads/'+id+'/complete',headers:req(),payload:{}});
+ }
+ test('accepts multiple photos, PDF, audio and documents with private playback and download',async()=>{
+  for(const [name,bytes,kind] of [['room.png',png,'image'],['room.jpg',jpg,'image'],['plan.pdf',pdf,'pdf'],['voice.mp3',mp3,'audio'],['notes.txt',Buffer.from('Описание помещения'),'document'],['brief.docx',zip('docx'),'document']] as const){
+   const done=await upload(name,bytes);expect(done.statusCode, name+': '+done.body).toBe(200);const card=done.json().card;
+   expect(card.group_id).toBe('office-krasnodar-256');expect(card.project_id).toBe('0040');expect(card.room).toBe('Кабинет 1');expect(card.comment).toBe('Оригинал для монтажа');expect(card.files[0].kind).toBe(kind);
+   const url=route+'/files/'+card.files[0].file;
+   const read=await app.inject({url,headers:req()});expect(read.statusCode).toBe(200);expect(read.rawPayload).toEqual(bytes);expect(read.headers['x-content-type-options']).toBe('nosniff');
+   expect((await app.inject({url})).statusCode).toBe(403);
+   const download=await app.inject({url:url+'?download=1',headers:req()});expect(download.rawPayload).toEqual(bytes);expect(download.headers['content-disposition']).toContain('attachment');
+  }
+  const catalog=await app.inject({url:route,headers:req()});expect(catalog.json().review.upload_groups).toEqual(expect.arrayContaining([expect.objectContaining({id:'office-krasnodar-256'})]));
+  expect(catalog.json().review.test_results.filter((item:any)=>item.group_id==='office-krasnodar-256').length).toBeGreaterThanOrEqual(6);
+ });
+ test.each([['scene.webp',webp],['voice.wav',wav],['voice.m4a',audioMp4],['notes.md',Buffer.from('# Notes')],['sheet.xlsx',zip('xlsx')],['slides.pptx',zip('pptx')]])('validates %s',async(name,bytes)=>{
+  const done=await upload(name,bytes);expect(done.statusCode).toBe(200);
+ });
+ test('rejects renamed executable, wrong Office type, unknown group and oversize',async()=>{
+  const spoof=await upload('fake.png',Buffer.from('<script>alert(1)</script>'));expect(spoof.statusCode).toBe(422);
+  const wrong=await upload('fake.docx',zip('xlsx'));expect(wrong.statusCode).toBe(422);
+  const unknown=await app.inject({method:'POST',url:route+'/uploads',headers:req(),payload:{title:'x',name:'x.pdf',size:10,group_id:'other'}});expect(unknown.statusCode).toBe(400);
+  const oversize=await app.inject({method:'POST',url:route+'/uploads',headers:req(),payload:{title:'x',name:'x.png',size:26*1024*1024}});expect(oversize.statusCode).toBe(400);
+ });
+ test('keeps the historic MP4 upload URL and bytes readable',async()=>{
+  const id='12345678-1234-4123-8123-123456789abc',bytes=Buffer.from('historic MP4 bytes');
+  await mkdir(join(directory,'owner-uploads'),{recursive:true});
+  await writeFile(join(directory,'owner-uploads',id+'.json'),JSON.stringify({id,owner:'legacy-user',title:'Historic video',size:bytes.length,created:'2026-09-25T00:00:00Z',ready:true,published:'2026-09-25T00:00:00Z',sha256:'legacy'}));
+  await writeFile(join(directory,'owner-uploads',id+'.mp4'),bytes);
+  const url=route+'/files/test-upload-'+id+'--video.mp4';
+  const read=await app.inject({url,headers:req()});expect(read.statusCode).toBe(200);expect(read.rawPayload).toEqual(bytes);
+  expect((await app.inject({url})).statusCode).toBe(403);
  });
 });

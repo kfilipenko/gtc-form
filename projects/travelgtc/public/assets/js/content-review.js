@@ -26,6 +26,7 @@
       media.pause(); media.removeAttribute('src'); media.removeAttribute('poster'); media.replaceChildren(); media.load();
     }
     byId('test-list').replaceChildren();
+    byId('office-materials').replaceChildren();
   }
   function showError(message, canLogin) {
     clearPrivateContent();
@@ -36,12 +37,32 @@
     }
     const retry = node('button', 'Обновить страницу', 'link-button'); retry.type = 'button'; retry.addEventListener('click', () => location.reload()); status.append(retry);
   }
+  function renderUploadedCard(test) {
+    const card = node('article', undefined, 'post-card test-card'); card.id = `test-${test.id}`;
+    card.append(node('h3', test.title), node('p', test.original_name || '', 'muted'));
+    if (test.room) card.append(node('p', `Помещение: ${test.room}`));
+    if (test.comment) card.append(node('p', `Комментарий: ${test.comment}`));
+    const asset = test.files?.[0];
+    if (asset) {
+      const source = file(asset.file);
+      if (asset.kind === 'image') { const a = link('', source), img = node('img'); img.src = source; img.alt = test.title; img.loading = 'lazy'; img.className = 'uploaded-image'; a.append(img); card.append(a); }
+      if (asset.kind === 'audio') { const audio = node('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = source; card.append(audio); }
+      if (asset.kind === 'video') { const video = node('video'); video.controls = true; video.playsInline = true; video.preload = 'metadata'; video.src = source; video.className = 'test-video'; card.append(video); }
+      const actions = node('div', undefined, 'download-links');
+      if (asset.kind === 'pdf') actions.append(link('Открыть PDF', source));
+      actions.append(link('Скачать исходник', `${source}?download=1`)); card.append(actions);
+    }
+    card.append(details('Данные исходника', `Группа: ${test.group_id}\nSHA-256: ${test.source_manifest_sha256}\nЗакрытый доступ CRM. Загрузка не запускает генерацию.`));
+    return card;
+  }
   function render(review) {
     byId('review-title').textContent = review.title;
     byId('review-summary').textContent = review.summary;
     byId('review-budget').textContent = review.budget;
     const allTests = Array.isArray(review.test_results) ? review.test_results : [];
-    const tests = allTests.filter((test) => !test.duplicate_of).slice().sort((a, b) =>
+    const office = allTests.filter((test) => test.group_id === 'office-krasnodar-256');
+    byId('office-materials').replaceChildren(...(office.length ? office.map(renderUploadedCard) : [node('p', 'Материалы пока не загружены.', 'muted')]));
+    const tests = allTests.filter((test) => !test.duplicate_of && test.group_id !== 'office-krasnodar-256').slice().sort((a, b) =>
       (Date.parse(b.published_at) || Date.parse(b.date) || 0) - (Date.parse(a.published_at) || Date.parse(a.date) || 0));
     const formatTime = (value) => !value || !Number.isFinite(Date.parse(value)) ? 'время не сохранено' : new Intl.DateTimeFormat('ru-RU', {
       timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -51,6 +72,7 @@
     byId('test-results-nav').hidden = tests.length === 0;
     byId('test-list').replaceChildren();
     for (const test of tests) {
+      if (test.id.startsWith('upload-')) { byId('test-list').append(renderUploadedCard(test)); continue; }
       const card = node('article', undefined, 'post-card test-card'); card.id = `test-${test.id}`;
       const stamp = node('p', undefined, 'eyebrow');
       if (test.published_at && Number.isFinite(Date.parse(test.published_at))) {
@@ -156,22 +178,64 @@
       };
     } catch { showError('Не удалось загрузить материалы. Обновите страницу; если ошибка сохраняется, сообщите команде.', false); }
   }
-  let uploadController,uploadId;
-  byId('upload-cancel').onclick=()=>uploadController?.abort();
-  byId('upload-file').onchange=()=>{const f=byId('upload-file').files[0];if(f&&!byId('upload-title').value)byId('upload-title').value=f.name.replace(/\.mp4$/i,'').slice(0,160);};
-  byId('video-upload-form').onsubmit=async event=>{
-    event.preventDefault();const selected=byId('upload-file').files[0];const title=byId('upload-title').value.trim();const status=byId('upload-status');
-    if(!selected||!title||! /\.mp4$/i.test(selected.name)||selected.size>200*1024*1024){status.textContent='Выберите MP4 размером до 200 МБ и укажите название.';return;}
-    const submit=byId('upload-submit'),cancel=byId('upload-cancel'),progress=byId('upload-progress');
-    submit.disabled=true;byId('upload-file').disabled=true;byId('upload-title').disabled=true;cancel.hidden=false;progress.hidden=false;progress.value=0;uploadController=new AbortController();uploadId=null;
-    async function request(path,options){const r=await fetch(api+path,{...options,credentials:'same-origin',signal:uploadController.signal});let j;try{j=await r.json();}catch{throw Error('Сервер не принял файл. Повторите загрузку.');}if(!r.ok||!j.ok)throw Error(r.status===401||r.status===403?'Войдите в аккаунт команды TravelGTC и повторите загрузку.':j.error?.message||'Загрузка не удалась.');return j;}
-    try{
-      status.textContent='Начинаем загрузку…';const job=await request('/uploads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,size:selected.size})});uploadId=job.id;
-      for(let offset=0;offset<selected.size;offset+=job.chunk_size){const chunk=selected.slice(offset,offset+job.chunk_size);await request('/uploads/'+job.id+'?offset='+offset,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:chunk});progress.value=Math.round(Math.min(offset+job.chunk_size,selected.size)/selected.size*100);status.textContent='Загружено '+progress.value+'%';}
-      status.textContent='Проверяем и сохраняем видео…';const result=await request('/uploads/'+job.id+'/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});uploadId=null;
-      location.hash='test-'+result.card.id;await load();status.textContent='Видео загружено. Ссылка на карточку — в адресной строке.';byId('upload-file').value='';byId('upload-title').value='';
-    }catch(e){status.textContent=e.name==='AbortError'?'Загрузка отменена.':e.message;if(uploadId)await fetch(api+'/uploads/'+uploadId,{method:'DELETE',credentials:'same-origin'}).catch(()=>{});}
-    finally{uploadController=null;uploadId=null;submit.disabled=false;byId('upload-file').disabled=false;byId('upload-title').disabled=false;cancel.hidden=true;}
+  const maxBytes = {mp4:200,jpg:25,jpeg:25,png:25,webp:25,pdf:50,mp3:100,wav:100,m4a:100,txt:5,md:5,docx:50,xlsx:50,pptx:50};
+  let uploadController, uploadId;
+  const chosen = byId('upload-file'), entries = byId('upload-entries');
+  byId('upload-cancel').onclick = () => uploadController?.abort();
+  chosen.onchange = () => {
+    entries.replaceChildren();
+    [...chosen.files].forEach((selected, index) => {
+      const row = node('div', undefined, 'upload-entry'); row.dataset.index = String(index);
+      row.append(node('strong', selected.name), node('small', ` · ${(selected.size/1048576).toFixed(1)} МиБ`));
+      const room = node('input'), comment = node('input');
+      room.placeholder = 'Помещение (например, кабинет 1)'; room.maxLength = 80; room.setAttribute('aria-label', `Помещение для ${selected.name}`); room.dataset.room = '';
+      comment.placeholder = 'Краткий комментарий'; comment.maxLength = 500; comment.setAttribute('aria-label', `Комментарий для ${selected.name}`); comment.dataset.comment = '';
+      const result = node('span', 'Ожидает загрузки', 'upload-result'); result.setAttribute('role', 'status');
+      row.append(room, comment, result); entries.append(row);
+    });
+  };
+  byId('video-upload-form').onsubmit = async event => {
+    event.preventDefault(); const files = [...chosen.files], status = byId('upload-status');
+    if (!files.length) {status.textContent = 'Выберите файлы.'; return;}
+    for (const selected of files) {
+      const ext = selected.name.split('.').at(-1)?.toLowerCase();
+      if (!maxBytes[ext] || selected.size < 1 || selected.size > maxBytes[ext]*1048576) {status.textContent = `Недопустимый формат или размер: ${selected.name}. Проверьте ограничения над формой.`; return;}
+    }
+    const submit = byId('upload-submit'), cancel = byId('upload-cancel'), progress = byId('upload-progress');
+    submit.disabled = true; chosen.disabled = true; byId('upload-title').disabled = true; byId('upload-group').disabled = true; cancel.hidden = false; progress.hidden = false; progress.value = 0;
+    uploadController = new AbortController(); uploadId = null;
+    async function request(path, options) {
+      const r = await fetch(api + path, {...options, credentials:'same-origin', signal:uploadController.signal});
+      let j; try { j = await r.json(); } catch { throw Error('Сервер не принял файл. Повторите загрузку.'); }
+      if (!r.ok || !j.ok) throw Error(r.status===401 || r.status===403 ? 'Нет доступа к загрузке. Войдите в CRM под рабочим аккаунтом.' : j.error?.message || 'Загрузка не удалась.');
+      return j;
+    }
+    const total = files.reduce((sum, selected) => sum + selected.size, 0); let completed = 0, success = 0;
+    for (const [index, selected] of files.entries()) {
+      const row = entries.querySelector(`[data-index="${index}"]`), result = row.querySelector('.upload-result');
+      try {
+        result.textContent = 'Передача файла…'; status.textContent = `Файл ${index+1} из ${files.length}: ${selected.name}`;
+        const title = files.length===1 && byId('upload-title').value.trim() || selected.name.slice(0,160);
+        const job = await request('/uploads', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, name:selected.name, size:selected.size, group_id:byId('upload-group').value, room:row.querySelector('[data-room]').value.trim(), comment:row.querySelector('[data-comment]').value.trim()})});
+        uploadId = job.id;
+        for (let offset=0; offset<selected.size; offset+=job.chunk_size) {
+          await request('/uploads/'+job.id+'?offset='+offset,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:selected.slice(offset,offset+job.chunk_size)});
+          const sent = Math.min(offset+job.chunk_size,selected.size); progress.value = Math.round((completed+sent)/total*100); result.textContent = `Передано ${Math.round(sent/selected.size*100)}%`;
+        }
+        result.textContent = 'Проверяем формат и сохраняем…';
+        const done = await request('/uploads/'+job.id+'/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        uploadId = null; completed += selected.size; success++; result.textContent = `Сохранено · SHA-256 ${done.card.source_manifest_sha256}`;
+      } catch (error) {
+        result.textContent = error.name==='AbortError' ? 'Отменено' : `Ошибка: ${error.message}`;
+        if (uploadId) await fetch(api+'/uploads/'+uploadId,{method:'DELETE',credentials:'same-origin'}).catch(()=>{});
+        uploadId = null; completed += selected.size;
+        if (error.name==='AbortError') break;
+      }
+      progress.value = Math.round(completed/total*100);
+    }
+    if (success) { await load(); location.hash = byId('upload-group').value==='office-krasnodar-256' ? 'group-office-krasnodar-256' : 'test-results'; }
+    status.textContent = `Сохранено ${success} из ${files.length} файлов. Результат каждого файла показан выше.`;
+    uploadController = null; submit.disabled = false; chosen.disabled = false; byId('upload-title').disabled = false; byId('upload-group').disabled = false; cancel.hidden = true;
   };
   window.addEventListener('beforeunload',e=>{if(uploadController){e.preventDefault();e.returnValue='';}});
   window.addEventListener('pagehide', clearPrivateContent);

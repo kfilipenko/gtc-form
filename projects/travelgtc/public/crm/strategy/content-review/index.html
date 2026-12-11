@@ -7,8 +7,8 @@
   <meta name="referrer" content="same-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Материалы для просмотра — TravelGTC</title>
-  <link rel="stylesheet" href="/assets/css/content-review.css?v=20261002-publication-time-1">
-  <script src="/assets/js/content-review.js?v=20261002-publication-time-1" defer></script>
+  <link rel="stylesheet" href="/assets/css/content-review.css?v=20261211-multiformat-1">
+  <script src="/assets/js/content-review.js?v=20261211-multiformat-1" defer></script>
 </head>
 <body>
   <header class="review-header">
@@ -20,17 +20,21 @@
     <p id="load-status" class="notice" role="status">Проверяем доступ к материалам…</p>
     <noscript><p class="notice">Для просмотра включите JavaScript в браузере.</p></noscript>
     <div id="review-workspace" hidden>
-      <section class="review-intro" aria-label="Загрузка видео">
-        <h2>Загрузить свой ролик</h2>
+      <section id="upload-office-krasnodar-256" class="review-intro" aria-label="Загрузка материалов">
+        <h2>Загрузить материалы</h2>
+        <p>Изображения JPG, PNG, WebP — до 25 МиБ; PDF и документы DOCX, XLSX, PPTX — до 50 МиБ; аудио MP3, WAV, M4A — до 100 МиБ; видео MP4 — до 200 МиБ; TXT и MD — до 5 МиБ. Исходники сохраняются без преобразования в закрытом каталоге.</p>
         <form id="video-upload-form">
-          <label>Название ролика<input id="upload-title" type="text" maxlength="160" required placeholder="Например: Gemini — отдых у моря"></label>
-          <label>Видео MP4, до 200 МБ<input id="upload-file" type="file" accept="video/mp4,.mp4" required></label>
-          <button id="upload-submit" type="submit" class="link-button">Загрузить видео</button>
+          <label>Группа<select id="upload-group"><option value="office-krasnodar-256">Офис Краснодар — 256 м²</option><option value="general">Общие материалы TravelGTC</option></select></label>
+          <label>Название одного файла (необязательно)<input id="upload-title" type="text" maxlength="160" placeholder="Или используем имя файла"></label>
+          <label>Выбрать файлы<input id="upload-file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.mp3,.wav,.m4a,.txt,.md,.docx,.xlsx,.pptx,.mp4" multiple required></label>
+          <div id="upload-entries" aria-live="polite"></div>
+          <button id="upload-submit" type="submit" class="link-button">Загрузить выбранные файлы</button>
           <button id="upload-cancel" type="button" class="link-button" hidden>Отменить</button>
-          <progress id="upload-progress" max="100" value="0" hidden aria-label="Загрузка видео"></progress>
-          <p id="upload-status" role="status">Оригинал сохранится в закрытой галерее без перекодирования.</p>
+          <progress id="upload-progress" max="100" value="0" hidden aria-label="Общий прогресс загрузки"></progress>
+          <p id="upload-status" role="status">Выберите несколько файлов; для каждого можно указать помещение и комментарий.</p>
         </form>
       </section>
+      <section id="group-office-krasnodar-256" aria-label="Материалы офиса Краснодар"><div class="section-heading"><p class="eyebrow">Проект 0040 · выпуск «Офис Краснодар — 256 м²»</p><h2>Офис Краснодар — 256 м²</h2><p>Фотографии помещений и другие исходники для закрытого просмотра и передачи исполнителю.</p></div><div id="office-materials"></div></section>
       <section class="review-intro" aria-label="Состояние пакета"><p class="eyebrow" id="review-title"></p><h2>Черновики для обсуждения</h2><p id="review-summary"></p><p>Публикация не разрешена. Оценка PASS относится к отдельной проверке и не означает утверждение материала.</p><p class="muted" id="review-budget"></p></section>
       <nav class="section-nav" aria-label="Материалы"><a href="#test-results" id="test-results-nav" hidden>Новые тесты</a><a href="#posts">5 направлений</a><a href="#visuals">Визуалы</a><a href="#video">Видео и аудио</a><a href="#calendar">План на 14 дней</a><a href="#handoff">Передача Мире</a></nav>
       <section id="test-results" hidden><div class="section-heading"><p class="eyebrow">Новые результаты</p><h2>Тесты видео и инструментов</h2><p>Оригинальные результаты для просмотра. Технически успешный тест может требовать доработки перед рекламным выпуском.</p></div><div id="test-list"></div></section>
